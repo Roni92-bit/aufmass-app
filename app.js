@@ -8,8 +8,9 @@ const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stu
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
+let cfgGeladen = false;
 let S = {}, db = null, basis = null, syncStand = 'lokal';
-try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); } catch {}
+try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); cfgGeladen = !!S.einstellungen?.updated; } catch {}
 const status = t => { $('speicher').textContent = t; };
 let lokalOk = true;
 function lokal() { try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
@@ -36,10 +37,13 @@ async function abholen() {
   try {
     const snap = await db.collection(basis).get(); let neu = false; const fern = {};
     for (const s of snap.docs) { const d = her(s.data()); fern[s.id] = d.updated;
+      if (s.id === 'einstellungen' && !cfgGeladen && S[s.id]?.updated) { // vor dem ersten Abgleich eingetragen: zusammenführen
+        const n = S[s.id]; S[s.id] = { ...d, firma: n.firma || d.firma, eigene: { ...d.eigene, ...n.eigene }, haendler: [...(d.haendler || []), ...(n.haendler || [])], updated: Math.max(n.updated, d.updated) + 1 }; cfgGeladen = neu = true; continue; }
       if (!S[s.id] || d.updated > S[s.id].updated) {
         if (s.id === route().proj && app.contains(document.activeElement)) continue;
         S[s.id] = d; neu = true; } }
     if (!snap.metadata?.fromCache) for (const id in S) if (!(fern[id] >= S[id].updated)) wartend.set(id, 1);
+    cfgGeladen = true;
     if (neu) { lokal(); if (!app.contains(document.activeElement)) zeigen(); }
     wartend.size ? schreiben() : status('Gespeichert');
   } catch { status('Nur auf diesem Gerät gespeichert'); }
@@ -54,10 +58,12 @@ async function konto() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) abholen(); });
 
 // ---- Daten ----
-const cfg = () => S.einstellungen ||= { id: 'einstellungen', updated: 0, eigene: {}, firma: '' };
+const cfg = () => { const c = S.einstellungen ||= { id: 'einstellungen', updated: 0, eigene: {}, firma: '', haendler: [] }; c.haendler ||= []; return c; };
+const gewaehlt = p => cfg().haendler.filter(h => (p.haendlerIds || []).includes(h.id));
+const mailOk = m => /^[^\s@<>,;?&]+@[^\s@<>,;?&]+\.[^\s@<>,;?&]+$/.test(m);
 const projekte = () => Object.values(S).filter(p => p.pos && !p.del).sort((a, b) => b.updated - a.updated);
 const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], boden: null, din: '', falz: v?.falz || 'G', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
-const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendler: '', mail: '', aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
+const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendlerIds: [], aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
 const werte = p => L.auswerten(p, cfg().eigene);
 function route() { const [proj, tab, pos] = location.hash.slice(1).split('-'); return { proj, tab, pos }; }
 const P = () => S[route().proj], posVon = id => P().pos.find(p => p.id === id);
@@ -88,6 +94,8 @@ function ergebnis(p) {
   return `<p class="st ${r.stufe}">${STUFE[r.stufe]}</p><div class="g2"><div>Türblatt<div class="z">${r.tuer ? r.tuer.br + ' × ' + r.tuer.ho : 'offen'}</div><span class="klein">${FALZ[p.falz]}, ${DIN[p.din]}</span></div><div>Zarge<div class="z">${r.zarge ? r.zarge.nenn : 'offen'}</div><span class="klein">${r.zarge?.von ? `verstellbar ${r.zarge.von} bis ${r.zarge.bis} mm` : r.zarge ? 'selbst festgelegt' : ''}</span></div></div>${alt}<p class="klein">Gerechnet mit Breite ${r.B}, Höhe ${r.H}, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm.</p>${r.hinweise.length ? `<ul>${r.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`;
 }
 
+const haendlerForm = h => `<input type="hidden" id="gid"><div class="g2">${feld('gname', 'Name', '', h?.name)}${feld('gmail', 'E-Mail', '', h?.mail, 'inputmode="email" autocapitalize="none"')}</div><p id="gfehler" class="st falsch"></p><button data-a="gsichern">Händler speichern</button>`;
+
 // ---- Ansichten ----
 const kopf = (p, tab) => `<h1>${esc(p.name || 'Neues Projekt')}</h1><nav aria-label="Projekt">${[['auf', 'Aufmaß'], ['anf', 'Anfrage'], ['ang', 'Angebot'], ['ab', 'Bestellung']].map(([k, t]) => `<a href="#${p.id}-${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
 
@@ -95,7 +103,7 @@ const ANSICHT = {
   start() {
     const l = projekte();
     return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
-    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Hersteller und Firma</a></div>`;
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Händler, Hersteller, Firma</a></div>`;
   },
   auf(p) {
     return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
@@ -118,10 +126,11 @@ const ANSICHT = {
   },
   anf(p) {
     const offen = p.pos.filter(x => !werte(x).bestellbar).length;
-    return kopf(p, 'anf') + `<div class="g2">${feld('haendler', 'Großhändler', 'haendler', p.haendler)}${feld('mail', 'E-Mail', 'mail', p.mail, 'inputmode="email"')}</div>
+    return kopf(p, 'anf') + `<h2 style="margin-top:0">An wen geht die Anfrage?</h2>${cfg().haendler.length ? `<p class="soft">Wähle einen oder mehrere Händler. Jeder bekommt seine eigene E-Mail und sieht die anderen nicht.</p>${cfg().haendler.map(h => `<div class="haendler"><label for="hw${esc(h.id)}"><input type="checkbox" id="hw${esc(h.id)}" data-h="${esc(h.id)}" ${(p.haendlerIds || []).includes(h.id) ? 'checked' : ''}><span><b>${esc(h.name)}</b><br><span class="soft klein">${esc(h.mail)}</span></span></label><a class="knopf" data-mail="${esc(h.id)}">E-Mail öffnen</a></div>`).join('')}` : '<p class="soft">Noch kein Händler hinterlegt.</p>'}
+    <details class="block" ${cfg().haendler.length ? '' : 'open'}><summary>Händler hinzufügen</summary>${haendlerForm(cfg().haendler.length ? null : { name: p.haendler, mail: p.mail })}</details>
     ${offen ? `<p class="st offen" style="margin-top:16px">${offen} ${offen === 1 ? 'Tür ist' : 'Türen sind'} noch nicht bestellbar und ${offen === 1 ? 'fehlt' : 'fehlen'} in der Anfrage.</p>` : ''}
     <label for="anftext" style="margin-top:16px">Anfragetext<textarea id="anftext" rows="16" readonly>${esc(anfrage(p))}</textarea></label>
-    <div class="reihe" style="margin-top:14px"><button class="voll" data-kopie="anftext">Text kopieren</button><a class="knopf" id="mailto" href="${esc(mailto(p))}">Im Mailprogramm öffnen</a></div><p class="klein soft" style="margin-top:8px">Die App verschickt noch nichts selbst.</p>`;
+    <div class="reihe" style="margin-top:14px"><button class="voll" data-kopie="anftext">Text kopieren</button></div><p class="klein soft" style="margin-top:8px">„E-Mail öffnen“ legt die Anfrage fertig in dein Mailprogramm. Abschicken tust du sie dort selbst.</p>`;
   },
   ang(p) {
     return kopf(p, 'ang') + `<p>Trage die Einkaufspreise netto je Stück aus dem Angebot des Großhändlers ein. Der Aufschlag gilt für Tür und Zarge, die Montage kommt unverändert dazu.</p><div class="g4">${feld('auf', 'Aufschlag in %', 'aufschlag', String(p.aufschlag).replace('.', ','), 'data-t="dez" inputmode="decimal"')}${feld('mwst', 'MwSt. in %', 'mwst', String(p.mwst).replace('.', ','), 'data-t="dez" inputmode="decimal"')}</div>
@@ -137,7 +146,8 @@ const ANSICHT = {
   },
   hersteller() {
     const e = cfg().eigene;
-    return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Hersteller und Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
+    return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Händler, Hersteller, Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
+    <h2>Händler</h2><div class="zwei"><div>${haendlerForm()}</div><div>${cfg().haendler.length ? cfg().haendler.map(h => `<div class="pos"><b>${esc(h.name)}</b><p class="klein soft">${esc(h.mail)}</p><div class="reihe"><button data-gedit="${esc(h.id)}">Ändern</button><button class="weg" data-gweg="${esc(h.id)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch kein Händler hinterlegt.</p>'}</div></div>
     <h2>Hersteller hinzufügen oder ändern</h2><div class="zwei"><div>${feld('hname', 'Name', '', '')}<label for="htab" style="margin-top:12px">Je Zeile ein Nennmaß mit Verstellbereich<textarea id="htab" rows="7" placeholder="100 -5 +15&#10;120 -5 +15"></textarea></label><p id="hfehler" class="st falsch"></p><button class="voll" data-a="hsichern">Hersteller speichern</button></div><div>${Object.keys(e).length ? Object.entries(e).map(([n, h]) => `<div class="pos"><b>${esc(n)}</b><p class="klein soft">${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ')}</p><div class="reihe"><button data-hedit="${esc(n)}">Ändern</button><button class="weg" data-hweg="${esc(n)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch keine eigenen Hersteller.</p>'}</div></div>
     ${window.claude ? '' : '<h2>Sicherung</h2><p>Deine Projekte liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung.</p><div class="reihe"><button data-a="sichernDatei">Sicherung speichern</button><label class="knopf" for="laden">Sicherung laden</label><input type="file" id="laden" accept=".json,application/json" hidden></div>'}
     <h2>Hinterlegte Verstellbereiche</h2>${Object.entries(L.HERSTELLER).map(([n, h]) => `<details class="pos"><summary><b>${n}</b>${h.teil ? ' <span class="offen">unvollständig</span>' : ''}</summary><p class="klein soft">${h.quelle}</p><p>${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ') || 'Noch keine Nennmaße.'}</p>${e[n] ? '<p class="offen">Es gilt deine eigene Tabelle oben.</p>' : ''}<button data-hedit="${n}">Übernehmen und ändern</button></details>`).join('')}`;
@@ -149,7 +159,7 @@ function anfrage(p) {
   const l = p.pos.filter(x => werte(x).bestellbar);
   return `Guten Tag,\n\nbitte bieten Sie mir folgende Innentüren mit Zarge an${p.name ? ', Bauvorhaben ' + p.name : ''}:\n\n${l.map(x => { const r = werte(x); return `Pos. ${p.pos.indexOf(x) + 1}: ${x.menge} Stück, ${x.raum || 'ohne Raumangabe'}\n${beschreibung(x, r)}\nWandöffnung gemessen: ${r.B} × ${r.H} mm, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm`; }).join('\n\n') || '(noch keine fertige Position)'}\n\nBitte nennen Sie die Preise je Stück netto, getrennt nach Tür und Zarge, und die Lieferzeit.\n\nMit freundlichen Grüßen\n${cfg().firma}`;
 }
-const mailto = p => `mailto:${encodeURIComponent(p.mail || '').replace('%40', '@')}?subject=${encodeURIComponent('Anfrage Innentüren ' + (p.name || ''))}&body=${encodeURIComponent(anfrage(p))}`;
+const mailto = (p, h) => `mailto:${encodeURIComponent(h.mail).replace('%40', '@')}?subject=${encodeURIComponent('Anfrage Innentüren ' + (p.name || ''))}&body=${encodeURIComponent(anfrage(p))}`;
 function angebot(p, q) {
   return `${cfg().firma ? cfg().firma + '\n\n' : ''}Angebot vom ${datum(Date.now())}\n${[p.kunde, p.adresse].filter(Boolean).join('\n')}\n${p.name ? 'Bauvorhaben: ' + p.name + '\n' : ''}\n${p.pos.map((x, i) => `Pos. ${i + 1}: ${x.raum || 'Innentür'}\n${beschreibung(x)}, inklusive Montage\n${x.menge} × ${euro(q.zeilen[i].vk)} = ${euro(q.zeilen[i].summe)}`).join('\n\n')}\n\nNetto: ${euro(q.netto)}\nMwSt. ${String(p.mwst).replace('.', ',')} %: ${euro(q.mwst)}\nGesamt: ${euro(q.brutto)}`;
 }
@@ -158,7 +168,8 @@ function angebot(p, q) {
 function auffrischen() {
   const { tab, pos } = route(), p = P(); if (!p) return;
   if (tab === 'tuer') { const x = posVon(pos); if (!x) return; $('bild').innerHTML = oeffnung(x); $('erg').innerHTML = ergebnis(x); $('quelle').textContent = quelle(x); aktiv(); }
-  if (tab === 'anf') { $('anftext').value = anfrage(p); $('mailto').href = mailto(p); }
+  if (tab === 'anf') { $('anftext').value = anfrage(p); const fertig = p.pos.some(x => werte(x).bestellbar), wahl = gewaehlt(p);
+    app.querySelectorAll('[data-mail]').forEach(a => { const h = wahl.find(x => x.id === a.dataset.mail); a.hidden = !h || !fertig; if (h) a.href = mailto(p, h); }); }
   if (tab === 'ang') {
     const q = L.preis(p), fertig = p.pos.every(x => werte(x).bestellbar) && q.voll;
     q.zeilen.forEach(z => { $('v' + z.id).textContent = z.voll ? euro(z.vk) : 'Preis fehlt'; });
@@ -227,7 +238,7 @@ function fragen(text, ja) {
 const AKTION = {
   projekt() { const p = neuProj(); sichern(p); location.hash = p.id + '-auf'; },
   beispiel() {
-    const p = Object.assign(neuProj(), { name: 'Beispiel Musterweg 4', kunde: 'Familie Muster', haendler: 'Holzhandel Muster', aufschlag: 25 });
+    const p = Object.assign(neuProj(), { name: 'Beispiel Musterweg 4', kunde: 'Familie Muster', aufschlag: 25 });
     p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', herst: 'WESTAG', modell: 'CPL weiß', ekT: 145, ekZ: 118, mont: 95 },
       { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', herst: 'PRÜM', modell: 'CPL weiß', ekT: 145, ekZ: 109, mont: 95 },
       { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), ...x }));
@@ -241,6 +252,15 @@ const AKTION = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ aufmass: 1, daten: S })], { type: 'application/json' }));
     a.download = 'aufmass-sicherung-' + new Date().toLocaleDateString('sv-SE') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   },
+  gsichern() {
+    const name = $('gname').value.trim(), mail = $('gmail').value.trim(), id = $('gid').value, l = cfg().haendler;
+    const m = !name ? 'Name fehlt.' : !mailOk(mail) ? 'Bitte eine gültige E-Mail-Adresse eintragen.' : l.some(h => h.id !== id && h.mail.toLowerCase() === mail.toLowerCase()) ? 'Diese E-Mail-Adresse ist schon hinterlegt.' : '';
+    if (m) { $('gfehler').textContent = m; return; }
+    const alt = l.find(h => h.id === id), neu = alt || { id: 'h' + neuId() }; Object.assign(neu, { name, mail }); if (!alt) l.push(neu);
+    sichern(cfg());
+    if (route().tab === 'anf') { const p = P(); (p.haendlerIds ||= []).push(neu.id); delete p.haendler; delete p.mail; sichern(p); }
+    zeigen();
+  },
   hsichern() {
     const n = $('hname').value.trim(), { tab, fehler } = L.tabelleLesen($('htab').value);
     const m = !n ? 'Name fehlt.' : fehler.length ? `Zeile ${fehler.join(', ')}: bitte Nennmaß, von und bis eintragen.` : !tab.length ? 'Trage mindestens ein Nennmaß ein.' : '';
@@ -253,12 +273,18 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.a) AKTION[b.dataset.a]();
   if (b.dataset.hweg) fragen(`${b.dataset.hweg} löschen?`, () => { delete cfg().eigene[b.dataset.hweg]; sichern(cfg()); zeigen(); });
+  if (b.dataset.gweg) fragen('Diesen Händler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
+  if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
   if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
 });
 
 // Beim Laden gewinnt je Projekt der neuere Stand, vorhandene Projekte gehen nicht verloren.
 app.addEventListener('change', async e => {
+  if (e.target.dataset.h) {
+    const p = P(), id = e.target.dataset.h; p.haendlerIds = (p.haendlerIds || []).filter(x => x !== id); if (e.target.checked) p.haendlerIds.push(id);
+    sichern(p); return auffrischen();
+  }
   if (e.target.id !== 'laden' || !e.target.files[0]) return;
   try {
     const j = JSON.parse(await e.target.files[0].text()); if (j.aufmass !== 1 || !j.daten) throw 0; let n = 0;
