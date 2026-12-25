@@ -1,5 +1,5 @@
 const L=require('../logik.js'),A=require('assert');
-const P=(o={})=>({id:'a',b:[887,885,890],h:[2006,2007],w:[121,123,122],boden:0,din:'L',falz:'G',herst:'WESTAG',menge:1,modell:'CPL weiß',...o});
+const P=(o={})=>({id:'a',b:[887,885,890],h:[2006,2007],w:[121,123,122],boden:0,din:'L',falz:'G',band:'2',herst:'WESTAG',menge:1,modell:'CPL weiß',...o});
 let r=L.auswerten(P());A.deepEqual([r.tuer.br,r.tuer.ho,r.zarge.nenn,r.stufe],[860,1985,125,'pruefen']);
 r=L.auswerten(P({w:[126,128,127]}));A.equal(r.stufe,'ok');
 r=L.auswerten(P({falz:'S',w:[130,130,130]}));A.deepEqual([r.tuer.br,r.tuer.ho],[834,1972]);
@@ -12,7 +12,7 @@ A.equal(L.auswerten(P({b:[950,950,950],sbr:925,sho:1985})).bestellbar,true);
 A.ok(L.auswerten(P({b:[885,null,885]})).fehlt.length);
 for(const[a,b]of[['0,885',885],['0.885 m',885],['88,5 cm',885],['885',885],['2.005',2005],['x',null],['',null]])A.equal(L.mm(a),b);
 const j={aufschlag:30,mwst:19,abAnzahl:1,pos:[P({ekT:100,ekZ:80,mont:120,menge:2})]};let q=L.preis(j);A.deepEqual([q.netto,q.mwst,q.brutto],[708,134.52,842.52]);
-A.equal(L.freigabeMoeglich(j),false);j.pos[0].ab={menge:2,herst:'WESTAG',modell:'cpl weiß',br:860,ho:1985,din:'L',falz:'G',ws:125};A.equal(L.freigabeMoeglich(j),true);
+A.equal(L.freigabeMoeglich(j),false);j.pos[0].ab={menge:2,herst:'WESTAG',modell:'cpl weiß',br:860,ho:1985,din:'L',falz:'G',band:'2',ws:125};A.equal(L.freigabeMoeglich(j),true);
 j.pos[0].ab.din='R';A.equal(L.freigabeMoeglich(j),false);
 A.deepEqual(L.tabelleLesen('100 -5 +15\n120 115 135\n80 −0/+20\nx').tab,[[100,95,115],[120,115,135],[80,80,100]]);A.deepEqual(L.tabelleLesen('x').fehler,[1]);
 // Astra und Aventüra: −5/+15, Lücke zwischen 255 und 265 mm
@@ -25,4 +25,9 @@ for (const herst of ['ASTRA', 'Aventüra']) {
   A.equal(L.auswerten(P({ herst, w: [260, 260, 260], sws: 250 })).bestellbar, true);
   A.equal(L.auswerten(P({ herst, w: [260, 260, 260], sws: 240 })).bestellbar, false);
 }
+// Bänder
+A.ok(L.auswerten(P({ band: '' })).fehlt.includes('Bänder'));
+A.equal(L.auswerten(P({ band: '3', w: [127, 127, 127] })).stufe, 'ok');
+A.equal(L.auswerten(P({ band: '3', falz: 'S', w: [127, 127, 127] })).stufe, 'pruefen');
+j.pos[0].ab.din = 'L'; A.equal(L.freigabeMoeglich(j), true); j.pos[0].ab.band = '3'; A.equal(L.freigabeMoeglich(j), false);
 console.log('ok');

@@ -20,6 +20,8 @@ const HERSTELLER = {
   'Mosel Türen': { quelle: 'mosel-tueren.de, Maße für Zargen: −5/+15',
     tab: reihe([80,100,120,140,160,180,200,220,240,265,280,300,330,350,370,390,410,430,450,470,490,500], 5, 15) }
 };
+// SIMONSWERK VARIANT. V 3400 WF ist das Zargenteil, V 0026 WF das Flügelteil (nur gefälzt, Zargenteil z. B. V 4400 WF).
+const BAENDER = { 2: 'zweiteilig V 3400 WF', 3: 'dreiteilig V 0026 WF' };
 const BRM_B = [625,750,875,1000,1125,1250], BRM_H = [2000,2125,2250];
 const GRENZEN = { b: [400,3000], h: [1500,3500], w: [40,700] };
 
@@ -62,6 +64,7 @@ function auswerten(p, eigene = {}) {
   if (p.boden == null) r.fehlt.push('Fehlender Bodenaufbau (0, wenn der Fußboden fertig ist)');
   if (!p.din) r.fehlt.push('Drehrichtung');
   if (!p.herst) r.fehlt.push('Hersteller');
+  if (!BAENDER[p.band]) r.fehlt.push('Bänder');
   if (r.fehlt.length) return r;
 
   const B = Math.min(...p.b), H = Math.min(...p.h) - p.boden, wMin = Math.min(...p.w), wMax = Math.max(...p.w);
@@ -79,6 +82,7 @@ function auswerten(p, eigene = {}) {
   }
   if (Math.max(...p.b) - B > 10) r.hinweise.push(`Die Breite schwankt um ${Math.max(...p.b) - B} mm. Laibung ist nicht lotrecht.`);
   if (Math.abs(p.h[0] - p.h[1]) > 10) r.hinweise.push(`Die Höhe schwankt um ${Math.abs(p.h[0] - p.h[1])} mm. Sturz oder Boden ist nicht waagerecht.`);
+  if (p.band === '3' && p.falz === 'S') r.hinweise.push('Das Band V 0026 WF ist laut SIMONSWERK nur für gefälzte Türen. Bei stumpfen Türen bitte beim Großhändler klären.');
   if (stufe === 'ok' && r.hinweise.length) stufe = 'pruefen';
 
   const zs = zargen(p.herst, p.falz, wMin, wMax, eigene);
@@ -123,7 +127,7 @@ const gleich = (a, b) => String(a).trim().toLowerCase().replace(/\s+/g, ' ') ===
 // Soll wird immer frisch aus dem Aufmaß berechnet, nie aus der Anfrage.
 function abgleich(p, eigene) {
   const r = auswerten(p, eigene), a = p.ab || {};
-  const soll = { menge: p.menge, herst: p.herst, modell: p.modell || '', br: r.tuer?.br, ho: r.tuer?.ho, din: p.din, falz: p.falz, ws: r.zarge?.nenn };
+  const soll = { menge: p.menge, herst: p.herst, modell: p.modell || '', br: r.tuer?.br, ho: r.tuer?.ho, din: p.din, falz: p.falz, band: p.band, ws: r.zarge?.nenn };
   const felder = Object.keys(soll).map(k => {
     const ist = a[k], leer = ist == null || ist === '';
     return { k, soll: soll[k], ist, status: soll[k] == null || soll[k] === '' ? 'ohneSoll' : leer ? 'offen' : gleich(ist, soll[k]) ? 'ok' : 'falsch' };
@@ -146,6 +150,6 @@ function tabelleLesen(text) {
   });
   return { tab, fehler };
 }
-const api = { HERSTELLER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
+const api = { HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
 if (typeof module !== 'undefined') module.exports = api; else window.Logik = api;
 }

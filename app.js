@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' };
+const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER;
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -62,13 +62,13 @@ const cfg = () => { const c = S.einstellungen ||= { id: 'einstellungen', updated
 const gewaehlt = p => cfg().haendler.filter(h => (p.haendlerIds || []).includes(h.id));
 const mailOk = m => /^[^\s@<>,;?&]+@[^\s@<>,;?&]+\.[^\s@<>,;?&]+$/.test(m);
 const projekte = () => Object.values(S).filter(p => p.pos && !p.del).sort((a, b) => b.updated - a.updated);
-const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], boden: null, din: '', falz: v?.falz || 'G', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
+const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], boden: null, din: '', falz: v?.falz || 'G', band: v?.band || '', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
 const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendlerIds: [], aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
 const werte = p => L.auswerten(p, cfg().eigene);
 function route() { const [proj, tab, pos] = location.hash.slice(1).split('-'); return { proj, tab, pos }; }
 const P = () => S[route().proj], posVon = id => P().pos.find(p => p.id === id);
 const beschreibung = (p, r = werte(p)) => r.bestellbar
-  ? `Innentür ${FALZ[p.falz]}, ${DIN[p.din]}, Türblatt ${r.tuer.br} × ${r.tuer.ho} mm${r.tuer.sonder ? ' (Sondermaß)' : ''}, Zarge Wandstärke ${r.zarge.nenn} mm, ${p.herst}${p.modell ? ', ' + p.modell : ''}` : '';
+  ? `Innentür ${FALZ[p.falz]}, ${DIN[p.din]}, Türblatt ${r.tuer.br} × ${r.tuer.ho} mm${r.tuer.sonder ? ' (Sondermaß)' : ''}, Zarge Wandstärke ${r.zarge.nenn} mm, ${p.herst}${p.modell ? ', ' + p.modell : ''}, Bänder ${BAND[p.band]}` : '';
 
 // ---- Bausteine ----
 const feld = (id, name, pfad, v, x = '') => `<label for="${id}">${name}<input type="text" id="${id}" data-f="${pfad}" value="${esc(v)}" ${x}></label>`;
@@ -94,7 +94,7 @@ function ergebnis(p) {
   return `<p class="st ${r.stufe}">${STUFE[r.stufe]}</p><div class="g2"><div>Türblatt<div class="z">${r.tuer ? r.tuer.br + ' × ' + r.tuer.ho : 'offen'}</div><span class="klein">${FALZ[p.falz]}, ${DIN[p.din]}</span></div><div>Zarge<div class="z">${r.zarge ? r.zarge.nenn : 'offen'}</div><span class="klein">${r.zarge?.von ? `verstellbar ${r.zarge.von} bis ${r.zarge.bis} mm` : r.zarge ? 'selbst festgelegt' : ''}</span></div></div>${alt}<p class="klein">Gerechnet mit Breite ${r.B}, Höhe ${r.H}, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm.</p>${r.hinweise.length ? `<ul>${r.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`;
 }
 
-const haendlerForm = h => `<input type="hidden" id="gid"><div class="g2">${feld('gname', 'Name', '', h?.name)}${feld('gmail', 'E-Mail', '', h?.mail, 'inputmode="email" autocapitalize="none"')}</div><p id="gfehler" class="st falsch"></p><button data-a="gsichern">Händler speichern</button>`;
+const haendlerForm = h => `<input type="hidden" id="gid"><div class="g2">${feld('gname', 'Name', '', h?.name)}${feld('gmail', 'E-Mail', '', h?.mail, 'inputmode="email" autocapitalize="none"')}</div><p id="gfehler" class="st falsch"></p><button data-a="gsichern">Großhändler speichern</button>`;
 
 // ---- Ansichten ----
 const kopf = (p, tab) => `<h1>${esc(p.name || 'Neues Projekt')}</h1><nav aria-label="Projekt">${[['auf', 'Aufmaß'], ['anf', 'Anfrage'], ['ang', 'Angebot'], ['ab', 'Bestellung']].map(([k, t]) => `<a href="#${p.id}-${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
@@ -103,7 +103,7 @@ const ANSICHT = {
   start() {
     const l = projekte();
     return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
-    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Händler, Hersteller, Firma</a></div>`;
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>`;
   },
   auf(p) {
     return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
@@ -119,15 +119,16 @@ const ANSICHT = {
     <div class="kleb"><div class="erg" id="erg" aria-live="polite">${ergebnis(x)}</div>
     <fieldset class="block"><legend>Drehrichtung</legend><p class="klein soft">Stell dich auf die Seite, zu der die Tür aufgeht. Sitzen die Bänder links, ist es DIN links.</p>${wahl('Drehrichtung', f + 'din', x.din, [['L', 'DIN links', tuerBild('L')], ['R', 'DIN rechts', tuerBild('R')]])}</fieldset>
     <div class="block">${wahl('Falz', f + 'falz', x.falz, [['G', 'gefälzt'], ['S', 'stumpf']])}</div>
-    <div class="g2 block">${feld('raum', 'Raum', f + 'raum', x.raum)}<label for="herst">Hersteller<select id="herst" data-f="${f}herst"><option value="">Bitte wählen</option>${[...new Set([...Object.keys(L.HERSTELLER), ...eig])].map(h => `<option ${h === x.herst ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>${feld('modell', 'Modell und Oberfläche', f + 'modell', x.modell)}${feld('menge', 'Stückzahl', f + 'menge', x.menge, 'data-t="menge" inputmode="numeric"')}</div>
+    <fieldset class="block"><legend>Bänder</legend>${wahl('Bänder', f + 'band', x.band, [['2', 'Zweiteilig<br>V 3400 WF'], ['3', 'Dreiteilig<br>V 0026 WF']])}</fieldset>
+    <div class="g2 block">${feld('raum', 'Raum', f + 'raum', x.raum)}<label for="herst">Türhersteller<select id="herst" data-f="${f}herst"><option value="">Bitte wählen</option>${[...new Set([...Object.keys(L.HERSTELLER), ...eig])].map(h => `<option ${h === x.herst ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>${feld('modell', 'Modell und Oberfläche', f + 'modell', x.modell)}${feld('menge', 'Stückzahl', f + 'menge', x.menge, 'data-t="menge" inputmode="numeric"')}</div>
     <p class="klein soft" id="quelle" style="margin-top:8px">${quelle(x)}</p>
     <details class="block"><summary>Maße selbst festlegen, wenn keine Normgröße passt</summary><div class="g3" style="margin-top:8px">${mass('sbr', 'Türblatt Breite', f + 'sbr', x.sbr)}${mass('sho', 'Türblatt Höhe', f + 'sho', x.sho)}${feld('sws', 'Zarge Wandstärke', f + 'sws', x.sws, 'class="mass" data-t="mm" inputmode="decimal"')}</div></details></div></div>
     <div class="reihe" style="margin-top:28px"><button class="voll" data-a="tuer">Nächste Tür</button><a class="knopf" href="#${p.id}-auf">Zur Übersicht</a><button class="weg" data-a="tuerweg">Tür löschen</button></div>`;
   },
   anf(p) {
     const offen = p.pos.filter(x => !werte(x).bestellbar).length;
-    return kopf(p, 'anf') + `<h2 style="margin-top:0">An wen geht die Anfrage?</h2>${cfg().haendler.length ? `<p class="soft">Wähle einen oder mehrere Händler. Jeder bekommt seine eigene E-Mail und sieht die anderen nicht.</p>${cfg().haendler.map(h => `<div class="haendler"><label for="hw${esc(h.id)}"><input type="checkbox" id="hw${esc(h.id)}" data-h="${esc(h.id)}" ${(p.haendlerIds || []).includes(h.id) ? 'checked' : ''}><span><b>${esc(h.name)}</b><br><span class="soft klein">${esc(h.mail)}</span></span></label><a class="knopf" data-mail="${esc(h.id)}">E-Mail öffnen</a></div>`).join('')}` : '<p class="soft">Noch kein Händler hinterlegt.</p>'}
-    <details class="block" ${cfg().haendler.length ? '' : 'open'}><summary>Händler hinzufügen</summary>${haendlerForm(cfg().haendler.length ? null : { name: p.haendler, mail: p.mail })}</details>
+    return kopf(p, 'anf') + `<h2 style="margin-top:0">An wen geht die Anfrage?</h2>${cfg().haendler.length ? `<p class="soft">Wähle einen oder mehrere Großhändler. Jeder bekommt seine eigene E-Mail und sieht die anderen nicht.</p>${cfg().haendler.map(h => `<div class="haendler"><label for="hw${esc(h.id)}"><input type="checkbox" id="hw${esc(h.id)}" data-h="${esc(h.id)}" ${(p.haendlerIds || []).includes(h.id) ? 'checked' : ''}><span><b>${esc(h.name)}</b><br><span class="soft klein">${esc(h.mail)}</span></span></label><a class="knopf" data-mail="${esc(h.id)}">E-Mail öffnen</a></div>`).join('')}` : '<p class="soft">Noch kein Großhändler hinterlegt.</p>'}
+    <details class="block" ${cfg().haendler.length ? '' : 'open'}><summary>Großhändler hinzufügen</summary>${haendlerForm(cfg().haendler.length ? null : { name: p.haendler, mail: p.mail })}</details>
     ${offen ? `<p class="st offen" style="margin-top:16px">${offen} ${offen === 1 ? 'Tür ist' : 'Türen sind'} noch nicht bestellbar und ${offen === 1 ? 'fehlt' : 'fehlen'} in der Anfrage.</p>` : ''}
     <label for="anftext" style="margin-top:16px">Anfragetext<textarea id="anftext" rows="16" readonly>${esc(anfrage(p))}</textarea></label>
     <div class="reihe" style="margin-top:14px"><button class="voll" data-kopie="anftext">Text kopieren</button></div><p class="klein soft" style="margin-top:8px">„E-Mail öffnen“ legt die Anfrage fertig in dein Mailprogramm. Abschicken tust du sie dort selbst.</p>`;
@@ -139,16 +140,16 @@ const ANSICHT = {
     <h2>Angebot an den Kunden</h2><label for="angtext">Ohne Einkaufspreise und Aufschlag<textarea id="angtext" rows="18" readonly></textarea></label><div class="reihe" style="margin-top:14px"><button class="voll" id="angkopie" data-kopie="angtext">Text kopieren</button></div>`;
   },
   ab(p) {
-    const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Hersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
+    const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Türhersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
     return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2><p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p><div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
-    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div></div>`).join('')}
+    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div></div>`).join('')}
     <div class="erg" style="margin-top:22px" id="frei" aria-live="polite"></div>`;
   },
   hersteller() {
     const e = cfg().eigene;
-    return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Händler, Hersteller, Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
-    <h2>Händler</h2><div class="zwei"><div>${haendlerForm()}</div><div>${cfg().haendler.length ? cfg().haendler.map(h => `<div class="pos"><b>${esc(h.name)}</b><p class="klein soft">${esc(h.mail)}</p><div class="reihe"><button data-gedit="${esc(h.id)}">Ändern</button><button class="weg" data-gweg="${esc(h.id)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch kein Händler hinterlegt.</p>'}</div></div>
-    <h2>Hersteller hinzufügen oder ändern</h2><div class="zwei"><div>${feld('hname', 'Name', '', '')}<label for="htab" style="margin-top:12px">Je Zeile ein Nennmaß mit Verstellbereich<textarea id="htab" rows="7" placeholder="100 -5 +15&#10;120 -5 +15"></textarea></label><p id="hfehler" class="st falsch"></p><button class="voll" data-a="hsichern">Hersteller speichern</button></div><div>${Object.keys(e).length ? Object.entries(e).map(([n, h]) => `<div class="pos"><b>${esc(n)}</b><p class="klein soft">${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ')}</p><div class="reihe"><button data-hedit="${esc(n)}">Ändern</button><button class="weg" data-hweg="${esc(n)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch keine eigenen Hersteller.</p>'}</div></div>
+    return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Großhändler, Türhersteller, Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
+    <h2>Großhändler</h2><div class="zwei"><div>${haendlerForm()}</div><div>${cfg().haendler.length ? cfg().haendler.map(h => `<div class="pos"><b>${esc(h.name)}</b><p class="klein soft">${esc(h.mail)}</p><div class="reihe"><button data-gedit="${esc(h.id)}">Ändern</button><button class="weg" data-gweg="${esc(h.id)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch kein Großhändler hinterlegt.</p>'}</div></div>
+    <h2>Türhersteller hinzufügen oder ändern</h2><div class="zwei"><div>${feld('hname', 'Name', '', '')}<label for="htab" style="margin-top:12px">Je Zeile ein Nennmaß mit Verstellbereich<textarea id="htab" rows="7" placeholder="100 -5 +15&#10;120 -5 +15"></textarea></label><p id="hfehler" class="st falsch"></p><button class="voll" data-a="hsichern">Türhersteller speichern</button></div><div>${Object.keys(e).length ? Object.entries(e).map(([n, h]) => `<div class="pos"><b>${esc(n)}</b><p class="klein soft">${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ')}</p><div class="reihe"><button data-hedit="${esc(n)}">Ändern</button><button class="weg" data-hweg="${esc(n)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch keine eigenen Türhersteller.</p>'}</div></div>
     ${window.claude ? '' : '<h2>Sicherung</h2><p>Deine Projekte liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung.</p><div class="reihe"><button data-a="sichernDatei">Sicherung speichern</button><label class="knopf" for="laden">Sicherung laden</label><input type="file" id="laden" accept=".json,application/json" hidden></div>'}
     <h2>Hinterlegte Verstellbereiche</h2>${Object.entries(L.HERSTELLER).map(([n, h]) => `<details class="pos"><summary><b>${n}</b>${h.teil ? ' <span class="offen">unvollständig</span>' : ''}</summary><p class="klein soft">${h.quelle}</p><p>${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ') || 'Noch keine Nennmaße.'}</p>${e[n] ? '<p class="offen">Es gilt deine eigene Tabelle oben.</p>' : ''}<button data-hedit="${n}">Übernehmen und ändern</button></details>`).join('')}`;
   }
@@ -178,7 +179,7 @@ function auffrischen() {
   }
   if (tab === 'ab') {
     let falsch = 0, offen = 0;
-    const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : v;
+    const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : k === 'band' ? BAND[v] : v;
     p.pos.forEach(x => L.abgleich(x, cfg().eigene).felder.forEach(f => {
       const el = $('s' + f.k + x.id); el.className = 'soll ' + (f.status === 'ohneSoll' ? 'offen' : f.status);
       el.textContent = f.status === 'ok' ? 'Stimmt überein' : f.status === 'falsch' ? `Falsch, laut Aufmaß: ${text(f.k, f.soll)}` : f.status === 'ohneSoll' ? 'Fehlt im Aufmaß' : 'Noch eintragen';
@@ -239,9 +240,9 @@ const AKTION = {
   projekt() { const p = neuProj(); sichern(p); location.hash = p.id + '-auf'; },
   beispiel() {
     const p = Object.assign(neuProj(), { name: 'Beispiel Musterweg 4', kunde: 'Familie Muster', aufschlag: 25 });
-    p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', herst: 'WESTAG', modell: 'CPL weiß', ekT: 145, ekZ: 118, mont: 95 },
-      { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', herst: 'PRÜM', modell: 'CPL weiß', ekT: 145, ekZ: 109, mont: 95 },
-      { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), ...x }));
+    p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', band: '2', herst: 'WESTAG', modell: 'CPL weiß', ekT: 145, ekZ: 118, mont: 95 },
+      { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', band: '2', herst: 'PRÜM', modell: 'CPL weiß', ekT: 145, ekZ: 109, mont: 95 },
+      { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', band: '2', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), ...x }));
     sichern(p); location.hash = p.id + '-auf';
   },
   tuer() { const p = P(), x = neuPos(p.pos.at(-1)); p.pos.push(x); sichern(p); location.hash = `${p.id}-tuer-${x.id}`; },
@@ -273,7 +274,7 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.a) AKTION[b.dataset.a]();
   if (b.dataset.hweg) fragen(`${b.dataset.hweg} löschen?`, () => { delete cfg().eigene[b.dataset.hweg]; sichern(cfg()); zeigen(); });
-  if (b.dataset.gweg) fragen('Diesen Händler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
+  if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
   if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
