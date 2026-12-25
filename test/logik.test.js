@@ -66,3 +66,4 @@ console.log('ok');
   A.equal(L.preis({ aufschlag: 10, mwst: 0, pos: [d({ ekT: 100, ekZ: 50, ekD: 20, mont: 10 })] }).netto, 197);
 }
 console.log('drücker ok');
+{ const fs = require('fs'), v = f => fs.readFileSync(__dirname + '/../' + f, 'utf8').match(/VERSION = (\d+)/)[1]; A.equal(v('app.js'), v('sw.js'), 'VERSION in app.js und sw.js'); }

@@ -5,6 +5,7 @@ const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR'
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
+const VERSION = 15; // gleich in sw.js
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -108,7 +109,7 @@ const ANSICHT = {
   start() {
     const l = projekte();
     return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
-    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>${window.claude ? '' : `<h2>Handy und PC</h2><p>Sende deine Projekte als Datei, zum Beispiel per E-Mail an dich selbst, und öffne die Datei auf dem anderen Gerät in dieser App.</p><div class="reihe"><button data-a="senden">${teilbar() ? 'Projekte senden' : 'Projekte als Datei speichern'}</button><label class="knopf" for="laden" tabindex="0">Datei öffnen</label><input type="file" id="laden" accept=".txt,.json,text/plain,application/json" hidden></div><div id="bericht" aria-live="polite"></div>`}`;
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>${window.claude ? '' : `<h2>Handy und PC</h2><p>Sende deine Projekte als Datei, zum Beispiel per E-Mail an dich selbst, und öffne die Datei auf dem anderen Gerät in dieser App.</p><div class="reihe"><button data-a="senden">${teilbar() ? 'Projekte senden' : 'Projekte als Datei speichern'}</button><label class="knopf" for="laden" tabindex="0">Datei öffnen</label><input type="file" id="laden" accept=".txt,.json,text/plain,application/json" hidden></div><div id="bericht" aria-live="polite"></div>`}<p class="klein soft" id="version" style="margin-top:32px">Version ${VERSION}</p>`;
   },
   auf(p) {
     return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
@@ -411,5 +412,12 @@ if (!window.claude) {
   addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); Object.values(S).forEach(L.umziehen); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
   addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && ['laden', 'abpdf'].includes(e.target.htmlFor)) { e.preventDefault(); $(e.target.htmlFor).click(); } });
 }
-if (!window.claude && isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!window.claude && isSecureContext && 'serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker; let neu = false, vorher = !!sw.controller;
+  // Nicht mitten in einer Eingabe oder mit verbundenem Messgerät neu laden, dann beim nächsten Wechsel.
+  const neuLaden = () => { if (neu && $('bt').textContent !== 'Verbunden' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && !document.querySelector('dialog[open]')) { neu = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { neu = vorher; vorher = true; neuLaden(); });
+  sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); neuLaden(); })).catch(() => {});
+  addEventListener('hashchange', neuLaden);
+}
 }

@@ -11,4 +11,6 @@ App für das Aufmaß von Innentüren: Wandöffnung messen, Tür und Zarge auswä
 
 Projekte werden nur auf dem jeweiligen Gerät gespeichert, nicht in diesem Repository.
 
+Vor jeder Veröffentlichung `VERSION` in `app.js` und `sw.js` um eins erhöhen, sonst bekommen offene Geräte die neue Fassung nicht sofort.
+
 Tests: `node test/logik.test.js && node test/austausch.test.js && node test/ab.test.js`
