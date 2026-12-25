@@ -6,7 +6,8 @@ const reihe = (nenn, minus, plus) => nenn.map(n => [n, n - minus, n + plus]);
 const HERSTELLER = {
   'ASTRA': { minus: 5, plus: 15, quelle: '−5/+15 und Nennmaße nach deiner Angabe. GRAUTHOFF (2019/2020) nennt −5/+15 erst ab etwa 90 mm Wand, die 80er Zarge also vor der Bestellung prüfen.',
     tab: reihe([80,100,120,140,160,180,200,220,240,270,290,310,330], 5, 15) },
-  'Aventüra': { teil: true, minus: 5, plus: 15, quelle: '−5/+15 nach deiner Angabe. Die lieferbaren Nennmaße fehlen noch.', tab: [] },
+  'Aventüra': { minus: 5, plus: 15, quelle: '−5/+15 und Nennmaße nach deiner Angabe.',
+    tab: reihe([80,100,120,140,160,180,200,220,240,270,290,310,330], 5, 15) },
   'JELD-WEN VZ-6': { quelle: 'JELD-WEN Register G3.1, Blatt 1.20 (2018): 70 mm 0/+10, 80 mm 0/+20, ab 100 mm −7/+15. Nennmaße aus Sortiment 2020 und Handel.',
     tab: [[70,70,80],[80,80,100], ...reihe([100,125,145,165,185,205,220,240,255,270,290,310,330], 7, 15)] },
   'PRÜM': { quelle: 'PRÜM Türenhandbuch, Seite 5275: bis 100 mm +15/−5, darüber +10/−10',
