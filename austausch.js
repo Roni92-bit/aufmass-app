@@ -6,6 +6,7 @@ const zahl = v => typeof v === 'number' && isFinite(v) ? v : null;
 const text = v => typeof v === 'string' ? v : '';
 const wort = v => typeof v === 'string' && /^[a-z0-9]+$/.test(v);
 const aus = (v, l) => l.includes(v) ? v : '';
+const worte = v => (Array.isArray(v) ? v : []).filter(x => typeof x === 'string');
 const liste = (v, n) => Array.from({ length: n }, (_, i) => zahl(v?.[i]));
 const zaehler = v => Object.fromEntries(Object.entries(v || {}).filter(([k, n]) => wort(k) && zahl(n) !== null));
 
@@ -15,13 +16,13 @@ function position(x) {
   for (const k of ['herst', 'modell']) if (text(a[k])) ab[k] = a[k];
   for (const [k, l] of [['din', ['L', 'R']], ['falz', ['G', 'S']], ['band', ['2', '3']]]) if (aus(a[k], l)) ab[k] = a[k];
   return { id: x.id, raum: text(x.raum), b: liste(x.b, 3), h: liste(x.h, 2), w: liste(x.w, 3), bodenArt: aus(x.bodenArt, ['F', 'N']), boden: zahl(x.boden), din: aus(x.din, ['L', 'R']), falz: aus(x.falz, ['G', 'S']) || 'G', band: aus(x.band, ['2', '3']),
-    herst: text(x.herst), modell: text(x.modell), menge: Math.max(1, zahl(x.menge) || 1), ekT: zahl(x.ekT), ekZ: zahl(x.ekZ), mont: zahl(x.mont), sbr: zahl(x.sbr), sho: zahl(x.sho), sws: zahl(x.sws), ab };
+    herst: text(x.herst), modell: text(x.modell), menge: Math.max(1, zahl(x.menge) || 1), ekT: zahl(x.ekT), ekZ: zahl(x.ekZ), mont: zahl(x.mont), sbr: zahl(x.sbr), sho: zahl(x.sho), sws: zahl(x.sws), ab, ...(text(x.abz) ? { abz: x.abz, abq: worte(x.abq), abf: worte(x.abf) } : {}) };
 }
 // Nur bekannte Felder mit passendem Typ übernehmen, die Datei kommt von außen.
 function projekt(d) {
   if (!d || !/^p[a-z0-9]+$/.test(d.id) || !Array.isArray(d.pos) || !d.pos.every(x => wort(x?.id))) return null;
   return { id: d.id, updated: zahl(d.updated) || 0, vv: zaehler(d.vv), name: text(d.name), kunde: text(d.kunde), adresse: text(d.adresse), haendlerIds: (Array.isArray(d.haendlerIds) ? d.haendlerIds : []).filter(wort),
-    aufschlag: zahl(d.aufschlag) ?? 0, mwst: zahl(d.mwst) ?? 19, frei: d.frei && zahl(d.frei.am) !== null ? { am: d.frei.am, sig: text(d.frei.sig) } : null, abAnzahl: zahl(d.abAnzahl), pos: d.pos.map(position), ...(d.del === true ? { del: true } : {}) };
+    aufschlag: zahl(d.aufschlag) ?? 0, mwst: zahl(d.mwst) ?? 19, frei: d.frei && zahl(d.frei.am) !== null ? { am: d.frei.am, sig: text(d.frei.sig) } : null, abAnzahl: zahl(d.abAnzahl), ...(d.abPdf ? { abPdf: { name: text(d.abPdf.name), anzahl: zahl(d.abPdf.anzahl) || 0, uebrig: worte(d.abPdf.uebrig), sonst: worte(d.abPdf.sonst) } } : {}), pos: d.pos.map(position), ...(d.del === true ? { del: true } : {}) };
 }
 function einstellungen(d) {
   const eigene = {};

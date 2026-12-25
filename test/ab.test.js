@@ -1,0 +1,42 @@
+const X = require('../ab.js'), A = require('assert');
+// Erfundene Auftragsbestätigungen, keine echten Unterlagen.
+const seite = l => l.flatMap((t, i) => { const m = t.match(/^( *)(.*)/); return [{ str: m[2], width: m[2].length * 5, transform: [10, 0, 0, 10, 40 + m[1].length * 5, 800 - i * 14] }]; });
+const s = (id, o = {}) => ({ id, raum: '', menge: 1, br: 860, ho: 1985, din: 'L', falz: 'G', band: '2', herst: 'PRÜM', ws: 145, modell: 'CPL weiß', ...o });
+const kopf = ['Auftragsbestätigung 4711', '12345 Musterstadt', 'Pos Menge Bezeichnung Preis'];
+const alles = ['menge', 'br', 'ho', 'din', 'falz', 'band', 'herst', 'ws', 'modell'];
+const passt = (r, x) => { for (const k of alles) A.equal(r.ergebnis[x.id].ab[k], x[k], x.id + ' ' + k); };
+
+// getrennte Positionen für Tür und Zarge
+const getrennt = [...kopf,
+  '10 1,00 Stück PRÜM Türblatt CPL weiß 145,00', '     860 x 1985 mm, gefälzt, DIN links, Band V 0020',
+  '20 1,00 Stück PRÜM Zarge CPL weiß 118,00', '     860 x 1985 x 145 mm DIN links, Band V 3400 WF',
+  '30 1,00 Stück PRÜM Türblatt CPL weiß 145,00', '     735 x 1985 mm, gefälzt, DIN rechts, Band V 0020',
+  '40 1,00 Stück PRÜM Zarge CPL weiß 118,00', '     735 x 1985 x 100 mm DIN rechts, Band V 3400 WF',
+  '50 1,00 Stück Frachtkosten 45,00', 'Gesamt netto 571,00'];
+const a = s('a'), b = s('b', { br: 735, din: 'R', ws: 100 });
+let r = X.auslesen([seite(getrennt)], [a, b]); passt(r, a); passt(r, b); A.equal(r.uebrig.length, 0); A.equal(r.sonst.length, 1);
+
+// jede einzelne Abweichung muss auffallen
+for (const [alt, neu, k, wert] of [['145 mm DIN links', '165 mm DIN links', 'ws', 165], ['145 mm DIN links', '145 mm DIN rechts', 'din', 'R'], ['gefälzt, DIN links', 'gefälzt, DIN rechts', 'din', 'R'], ['860 x 1985 mm', '860 x 2110 mm', 'ho', 2110], ['1985 mm, gefälzt, DIN links', '1985 mm, stumpf, DIN links', 'falz', 'S']]) {
+  r = X.auslesen([seite(getrennt.map(t => t.replace(alt, neu)))], [a, b]); A.equal(r.ergebnis.a.ab[k], wert, alt); passt(r, b);
+}
+// fehlende Angabe bleibt offen
+r = X.auslesen([seite(getrennt.map(t => t.replace('1985 x 145 mm DIN links', '1985 x 145 mm')))], [a, b]); A.equal(r.ergebnis.a.ab.din, undefined);
+// falsche Menge, fehlende und zusätzliche Position
+r = X.auslesen([seite(getrennt.map(t => t.replace('20 1,00', '20 2,00')))], [a, b]); A.equal(r.ergebnis.a.ab.menge, 2);
+r = X.auslesen([seite(getrennt)], [a, b, s('c', { ho: 2110 })]); A.deepEqual(r.ergebnis.c.fehlt, ['Türblatt', 'Zarge']); A.deepEqual(r.ergebnis.c.ab, {});
+r = X.auslesen([seite(getrennt)], [a]); A.equal(r.uebrig.length, 2);
+
+// Sammelposition: Menge 2 deckt zwei gleiche Türen, Höhe zuerst, LI/RE-Kürzel
+const sammel = [...kopf, '1 2 Stk Jeld-Wen Türblatt Weiß lackiert LI 1985x860 gefälzt V0026 WF', '2 2 Stk Jeld-Wen Zarge VZ-6 Weiß lackiert LI 1985x860x145 mm V4400 WF', 'Summe 500,00'];
+const j = i => s(i, { herst: 'JELD-WEN VZ-6', band: '3', modell: 'weiß lackiert' });
+r = X.auslesen([seite(sammel)], [j('x'), j('y')]); passt(r, j('x')); passt(r, j('y')); A.equal(r.uebrig.length, 0);
+r = X.auslesen([seite(sammel)], [j('x')]); A.equal(r.ergebnis.x.ab.menge, 2);
+r = X.auslesen([seite(sammel)], [j('x'), j('y'), j('z')]); A.equal(Object.values(r.ergebnis).filter(e => e.fehlt.length).length, 1);
+
+// Element in einer Position, Zentimeter
+r = X.auslesen([seite([...kopf, 'Pos. 1 1 Stück Türelement Prüm CPL weiß 86,0 x 198,5 cm', '     gefälzt DIN L Wandstärke 145 Band V3400 WF'])], [a]); passt(r, a);
+A.equal(X.auslesen([seite(['Nur ein Brief'])], [a]).eintraege.length, 0);
+A.deepEqual(X.masse('860x1985x40 mm').map(m => [m.br, m.ho, m.dritt]), [[860, 1985, 40]]);
+A.equal(X.masse('Tel 0251/860 1985').length, 0);
+console.log('ok');

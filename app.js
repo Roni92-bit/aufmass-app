@@ -140,13 +140,14 @@ const ANSICHT = {
     return kopf(p, 'ang') + `<p>Trage die Einkaufspreise netto je Stück aus dem Angebot des Großhändlers ein. Der Aufschlag gilt für Tür und Zarge, die Montage kommt unverändert dazu.</p><div class="g4">${feld('auf', 'Aufschlag in %', 'aufschlag', String(p.aufschlag).replace('.', ','), 'data-t="dez" inputmode="decimal"')}${feld('mwst', 'MwSt. in %', 'mwst', String(p.mwst).replace('.', ','), 'data-t="dez" inputmode="decimal"')}</div>
     ${p.pos.map((x, i) => `<div class="pos"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b> <span class="soft">${x.menge} Stück</span><p class="klein soft">${esc(beschreibung(x) || 'Aufmaß unvollständig')}</p><div class="g4">${feld('t' + x.id, 'EK Tür', `pos.${x.id}.ekT`, geld(x.ekT), 'data-t="geld" inputmode="decimal"')}${feld('z' + x.id, 'EK Zarge', `pos.${x.id}.ekZ`, geld(x.ekZ), 'data-t="geld" inputmode="decimal"')}${feld('m' + x.id, 'Montage', `pos.${x.id}.mont`, geld(x.mont), 'data-t="geld" inputmode="decimal"')}<div><span class="lab">Verkauf je Stück</span><b id="v${x.id}" style="font-size:20px"></b></div></div></div>`).join('')}
     <h2>Summe</h2><div class="sum" id="summe"></div>
-    <h2>Angebot an den Kunden</h2><label for="angtext">Ohne Einkaufspreise und Aufschlag<textarea id="angtext" rows="18" readonly></textarea></label><div class="reihe" style="margin-top:14px"><button class="voll" id="angkopie" data-kopie="angtext">Text kopieren</button></div>`;
+    <h2>Angebot an den Kunden</h2><label for="angtext">Ohne Einkaufspreise und Aufschlag<textarea id="angtext" rows="18" readonly></textarea></label><div class="reihe" style="margin-top:14px"><button class="voll" id="angkopie" data-kopie="angtext">Text kopieren</button></div>
+    <h2>Nach Lexware übertragen</h2><p>Kopiere jede Position Feld für Feld in dein Angebot in Lexware. Der Preis ist netto je Stück, mit Montage und Aufschlag.</p><div id="lex"></div>`;
   },
   ab(p) {
     const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Türhersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
-    return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2><p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p><div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
-    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div></div>`).join('')}
-    <div class="erg" style="margin-top:22px" id="frei" aria-live="polite"></div>`;
+    return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2>${window.claude ? '<p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p>' : `<p>Lade die Auftragsbestätigung als PDF. Die App liest sie auf diesem Gerät aus und vergleicht sie mit dem Aufmaß. Was sie nicht sicher lesen kann, trägst du selbst ein.</p><div class="reihe"><label class="knopf voll" for="abpdf" tabindex="0">PDF laden</label><input type="file" id="abpdf" accept=".pdf,application/pdf" hidden></div><div id="abbericht" style="margin:16px 0">${abBericht(p)}</div>`}<div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
+    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div>${x.abz ? `<details style="margin-top:10px"><summary>Zeilen aus dem PDF</summary><p style="white-space:pre-wrap" class="klein">${esc(x.abz)}</p></details>` : ''}</div>`).join('')}
+    <p class="klein soft" style="margin-top:14px">Nicht verglichen werden Preise, Schloss, Drücker, Lichtausschnitt und Liefertermin.</p><div class="erg" style="margin-top:14px" id="frei" aria-live="polite"></div>`;
   },
   hersteller() {
     const e = cfg().eigene;
@@ -157,6 +158,28 @@ const ANSICHT = {
   }
 };
 const quelle = x => { return cfg().eigene[x.herst] ? 'Von dir hinterlegte Tabelle.' : L.HERSTELLER[x.herst] ? 'Quelle: ' + L.HERSTELLER[x.herst].quelle : ''; };
+
+// ---- Auftragsbestätigung aus PDF ----
+function abBericht(p) {
+  const a = p.abPdf; if (!a) return '';
+  const n = p.pos.filter(x => (x.abf || []).length), t = (l, u) => l.length ? `<p class="st falsch">${u}</p>${l.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}` : '';
+  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
+}
+async function abLaden(datei) {
+  const id = route().proj, fehler = t => { const b = $('abbericht'); if (b) b.innerHTML = `<p class="st falsch">${t}</p>${S[id].abPdf ? '<p>Unten stehen noch die Werte aus der vorigen Bestätigung.</p>' : ''}`; };
+  $('abbericht').innerHTML = '<p class="soft">Das PDF wird gelesen …</p>';
+  let seiten; try { seiten = await window.AB.pdfSeiten(datei); } catch (e) { return fehler(e?.name === 'PasswordException' ? 'Dieses PDF ist mit einem Passwort geschützt.' : 'Dieses PDF lässt sich nicht öffnen. Trage die Werte bitte von Hand ein.'); }
+  const p = S[id]; if (!p || p.del) return;
+  const soll = p.pos.map(x => ({ id: x.id, raum: x.raum, ...Object.fromEntries(L.abgleich(x, cfg().eigene).felder.map(f => [f.k, f.soll])) }));
+  const r = window.AB.auslesen(seiten, soll, Object.keys(cfg().eigene));
+  if (!r.text.trim()) return fehler('Dieses PDF ist nur ein eingescanntes Bild, daraus kann die App keinen Text lesen. Trage die Werte bitte von Hand ein oder bitte den Großhändler um das Original-PDF.');
+  if (!r.eintraege.some(e => e.art !== 'sonst')) return fehler('In diesem PDF habe ich keine Tür- oder Zargenpositionen gefunden. Trage die Werte bitte von Hand ein.');
+  let fehlt = 0;
+  for (const x of p.pos) { const e = r.ergebnis[x.id]; x.ab = e.ab; x.abq = Object.keys(e.ab); x.abz = e.quelle; x.abf = e.fehlt; if (e.fehlt.length) fehlt++; }
+  p.abAnzahl = p.pos.length - fehlt + r.uebrig.length; p.frei = null;
+  p.abPdf = { name: datei.name, anzahl: r.eintraege.length, uebrig: r.uebrig.map(e => e.text), sonst: r.sonst.map(e => e.text) };
+  sichern(p); if (route().proj === id && route().tab === 'ab') zeigen();
+}
 
 function anfrage(p) {
   const l = p.pos.filter(x => werte(x).bestellbar);
@@ -179,14 +202,16 @@ function auffrischen() {
     q.zeilen.forEach(z => { $('v' + z.id).textContent = z.voll ? euro(z.vk) : 'Preis fehlt'; });
     $('summe').innerHTML = [['Einkauf Material', q.ek], ['Dein Aufschlag', q.material], ['Netto', q.netto], ['MwSt.', q.mwst]].map(([n, v]) => `<span>${n}</span><span>${euro(v)}</span>`).join('') + `<b>Gesamt</b><b>${euro(q.brutto)}</b>`;
     $('angtext').value = fertig ? angebot(p, q) : 'Das Angebot erscheint, sobald jedes Aufmaß fertig ist und alle Preise eingetragen sind.'; $('angkopie').disabled = !fertig;
+    $('lex').innerHTML = p.pos.map((x, i) => { const z = q.zeilen[i], ok = z.voll && werte(x).bestellbar;
+      return `<div class="pos"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b>${ok ? `<p class="klein soft">${x.menge} Stück zu ${euro(z.vk)}</p><div class="reihe">${[['Bezeichnung', 'Innentür mit Zarge' + (x.raum ? ', ' + x.raum : '')], ['Beschreibung', beschreibung(x) + ', inklusive Montage'], ['Menge', x.menge], ['Preis', geld(z.vk)]].map(([n, v]) => `<button data-text="${esc(v)}">${n}</button>`).join('')}</div>` : '<p class="klein offen">Aufmaß oder Preis fehlt noch.</p>'}</div>`; }).join('');
   }
   if (tab === 'ab') {
     let falsch = 0, offen = 0;
     const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : k === 'band' ? BAND[v] : v;
-    p.pos.forEach(x => L.abgleich(x, cfg().eigene).felder.forEach(f => {
+    p.pos.forEach(x => { const pdf = x.abq || []; L.abgleich(x, cfg().eigene).felder.forEach(f => {
       const el = $('s' + f.k + x.id); el.className = 'soll ' + (f.status === 'ohneSoll' ? 'offen' : f.status);
-      el.textContent = f.status === 'ok' ? 'Stimmt überein' : f.status === 'falsch' ? `Falsch, laut Aufmaß: ${text(f.k, f.soll)}` : f.status === 'ohneSoll' ? 'Fehlt im Aufmaß' : 'Noch eintragen';
-      if (f.status === 'falsch') falsch++; else if (f.status !== 'ok') offen++; }));
+      el.textContent = f.status === 'ok' ? (pdf.includes(f.k) ? 'Stimmt überein, aus PDF' : 'Stimmt überein') : f.status === 'falsch' ? `Falsch, laut Aufmaß: ${text(f.k, f.soll)}` : f.status === 'ohneSoll' ? 'Fehlt im Aufmaß' : x.abz ? 'Nicht sicher gelesen, bitte nachsehen' : 'Noch eintragen';
+      if (f.status === 'falsch') falsch++; else if (f.status !== 'ok') offen++; }); });
     const n = p.abAnzahl, st = $('abnst'); st.textContent = n == null ? 'Noch eintragen' : n === p.pos.length ? 'Stimmt überein' : `Falsch, im Aufmaß sind es ${p.pos.length}`; st.className = 'klein ' + (n == null ? 'offen' : n === p.pos.length ? 'ok' : 'falsch');
     if (n == null) offen++; else if (n !== p.pos.length) falsch++;
     const geht = L.freigabeMoeglich(p, cfg().eigene), frei = geht && p.frei && p.frei.sig === L.signatur(p, cfg().eigene);
@@ -220,7 +245,7 @@ app.addEventListener('input', e => {
   if (!el.dataset.f) return;
   const p = P(), weg = el.dataset.f.split('.'); let o = p;
   if (weg[0] === 'pos') { o = posVon(weg[1]); weg.splice(0, 2); }
-  if (weg[0] === 'ab') o.ab ||= {};
+  if (weg[0] === 'ab') { o.ab ||= {}; if (o.abq) o.abq = o.abq.filter(k => k !== weg[1]); }
   while (weg.length > 1) o = o[weg.shift()];
   o[weg[0]] = lesen(el);
   if (weg[0] === 'bodenArt') { o.boden = el.value === 'F' ? 0 : null; $('boden').value = ''; $('bodenfeld').hidden = el.value === 'F'; }
@@ -288,6 +313,7 @@ app.addEventListener('click', async e => {
   if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
+  if (b.dataset.text) { try { await navigator.clipboard.writeText(b.dataset.text); melden('Kopiert: ' + b.dataset.text); } catch { melden('Kopieren ging nicht. Zum Abtippen: ' + b.dataset.text); } }
   if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
 });
 
@@ -318,6 +344,7 @@ app.addEventListener('change', async e => {
     const p = P(), id = e.target.dataset.h; p.haendlerIds = (p.haendlerIds || []).filter(x => x !== id); if (e.target.checked) p.haendlerIds.push(id);
     sichern(p); return auffrischen();
   }
+  if (e.target.id === 'abpdf' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; return abLaden(f); }
   if (e.target.id === 'laden' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; oeffnen(f); }
 });
 
@@ -339,9 +366,9 @@ zeigen(); konto();
 if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});
   addEventListener('dragover', e => e.preventDefault());
-  addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) oeffnen(e.dataTransfer.files[0]); });
+  addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.pdf$/i.test(f.name)) route().tab === 'ab' && $('abpdf') ? abLaden(f) : melden('Öffne zuerst im Projekt „Bestellung“ und zieh das PDF dann hierher.'); else oeffnen(f); });
   addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
-  addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.htmlFor === 'laden') { e.preventDefault(); $('laden').click(); } });
+  addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && ['laden', 'abpdf'].includes(e.target.htmlFor)) { e.preventDefault(); $(e.target.htmlFor).click(); } });
 }
 if (!window.claude && isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

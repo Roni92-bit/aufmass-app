@@ -5,9 +5,10 @@ App für das Aufmaß von Innentüren: Wandöffnung messen, Tür und Zarge auswä
 - `logik.js`: Türmaße, Verstellbereiche der Hersteller, Preise, Abgleich
 - `geraet.js`: Bluetooth-Entfernungsmesser (Bosch GLM, Leica DISTO), läuft in Chrome auf Android
 - `austausch.js`: Projekte per Datei zwischen Handy und PC übertragen
+- `ab.js`: Auftragsbestätigung (PDF) auslesen und zuordnen, PDF-Leser in `pdf/` ist [pdf.js](https://github.com/mozilla/pdf.js) 4.10.38 (Apache 2.0)
 - `app.js`, `stil.css`, `index.html`: Oberfläche
 - `sw.js`: App ohne Netz
 
 Projekte werden nur auf dem jeweiligen Gerät gespeichert, nicht in diesem Repository.
 
-Tests: `node test/logik.test.js && node test/austausch.test.js`
+Tests: `node test/logik.test.js && node test/austausch.test.js && node test/ab.test.js`
