@@ -1,0 +1,289 @@
+{
+const L = window.Logik, app = document.getElementById('app'), $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const datum = t => new Date(t).toLocaleDateString('de-DE');
+const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' };
+const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
+
+// ---- Speicher: sofort auf dem Gerät, danach im Konto ----
+let S = {}, db = null, basis = null, syncStand = 'lokal';
+try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); } catch {}
+const status = t => { $('speicher').textContent = t; };
+let lokalOk = true;
+function lokal() { try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
+// Die Datenbank nimmt keine Listen in Listen, daher gehen die eigenen Tabellen als Text hinein.
+const hin = d => { const k = JSON.parse(JSON.stringify(d)); if (k.eigene) k.eigene = JSON.stringify(k.eigene); return k; };
+const her = d => { const k = JSON.parse(JSON.stringify(d)); if (typeof k.eigene === 'string') k.eigene = JSON.parse(k.eigene); return k; };
+const wartend = new Map(); let laeuft = false;
+function sichern(d) {
+  d.updated = Math.max(Date.now(), (d.updated || 0) + 1); S[d.id] = d; lokal();
+  if (!db) return status(lokalOk ? 'Auf diesem Gerät gespeichert' : 'Nicht gespeichert');
+  status('Speichert …'); wartend.set(d.id, 1); clearTimeout(sichern.t); sichern.t = setTimeout(schreiben, 700);
+}
+async function schreiben() {
+  if (laeuft || !db) return; laeuft = true;
+  try {
+    while (wartend.size) { const id = wartend.keys().next().value; wartend.delete(id);
+      try { await db.doc(basis + '/' + id).set(hin(S[id])); } catch (e) { wartend.set(id, 1); throw e; } }
+    status('Gespeichert');
+  } catch { status('Nur auf diesem Gerät gespeichert'); clearTimeout(sichern.t); sichern.t = setTimeout(schreiben, 30000); }
+  laeuft = false;
+}
+async function abholen() {
+  if (!db) return;
+  try {
+    const snap = await db.collection(basis).get(); let neu = false; const fern = {};
+    for (const s of snap.docs) { const d = her(s.data()); fern[s.id] = d.updated;
+      if (!S[s.id] || d.updated > S[s.id].updated) {
+        if (s.id === route().proj && app.contains(document.activeElement)) continue;
+        S[s.id] = d; neu = true; } }
+    if (!snap.metadata?.fromCache) for (const id in S) if (!(fern[id] >= S[id].updated)) wartend.set(id, 1);
+    if (neu) { lokal(); if (!app.contains(document.activeElement)) zeigen(); }
+    wartend.size ? schreiben() : status('Gespeichert');
+  } catch { status('Nur auf diesem Gerät gespeichert'); }
+}
+async function konto() {
+  if (!window.claude?.use) return status('Speichert auf diesem Gerät');
+  const [d, u] = await Promise.all([claude.use('db'), claude.use('user')]);
+  const id = u && await u.id();
+  if (!d || !id) return status('Speichert auf diesem Gerät');
+  db = d; basis = 'data/users/' + id; await abholen();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) abholen(); });
+
+// ---- Daten ----
+const cfg = () => S.einstellungen ||= { id: 'einstellungen', updated: 0, eigene: {}, firma: '' };
+const projekte = () => Object.values(S).filter(p => p.pos && !p.del).sort((a, b) => b.updated - a.updated);
+const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], boden: null, din: '', falz: v?.falz || 'G', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
+const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendler: '', mail: '', aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
+const werte = p => L.auswerten(p, cfg().eigene);
+function route() { const [proj, tab, pos] = location.hash.slice(1).split('-'); return { proj, tab, pos }; }
+const P = () => S[route().proj], posVon = id => P().pos.find(p => p.id === id);
+const beschreibung = (p, r = werte(p)) => r.bestellbar
+  ? `Innentür ${FALZ[p.falz]}, ${DIN[p.din]}, Türblatt ${r.tuer.br} × ${r.tuer.ho} mm${r.tuer.sonder ? ' (Sondermaß)' : ''}, Zarge Wandstärke ${r.zarge.nenn} mm, ${p.herst}${p.modell ? ', ' + p.modell : ''}` : '';
+
+// ---- Bausteine ----
+const feld = (id, name, pfad, v, x = '') => `<label for="${id}">${name}<input type="text" id="${id}" data-f="${pfad}" value="${esc(v)}" ${x}></label>`;
+const mass = (id, name, pfad, v) => feld(id, name, pfad, v, 'class="mass" data-t="mm" inputmode="decimal" autocomplete="off"');
+const geld = v => v == null ? '' : v.toFixed(2).replace('.', ',');
+const wahl = (name, pfad, v, opts) => `<div class="wahl" role="radiogroup" aria-label="${name}">${opts.map(([k, t, bild]) => `<label>${bild || ''}<input type="radio" id="${pfad.replace(/\W/g, '')}${k}" name="${pfad}" data-f="${pfad}" value="${k}" ${v === k ? 'checked' : ''}>${t}</label>`).join('')}</div>`;
+// Grundriss, Blick auf die Seite, zu der die Tür aufgeht (Bandseite unten).
+const tuerBild = d => { const x = d === 'L' ? 32 : 98, z = 130 - x;
+  return `<svg viewBox="0 0 130 92" aria-hidden="true"><path d="M0 8h30v14H0zM100 8h30v14h-30z" fill="var(--mauer)"/><path d="M${x} 22V88" stroke="var(--blau)" stroke-width="5"/><path d="M${x} 88A66 66 0 0 ${d === 'L' ? 0 : 1} ${z} 22" fill="none" stroke="var(--blau)" stroke-dasharray="4 4"/><circle cx="${x}" cy="22" r="5" fill="var(--rot)"/></svg>`; };
+
+function oeffnung(p) {
+  const t = (v, n) => v == null ? n : v;
+  const br = [['b2', 78, 'oben'], ['b1', 165, 'Mitte'], ['b0', 262, 'unten']].map(([id, y, n]) => `<g data-ziel="${id}"><rect x="90" y="${y - 26}" width="180" height="36" fill="transparent"/><line x1="92" x2="268" y1="${y}" y2="${y}"/><text x="196" y="${y - 7}" text-anchor="middle" font-size="16">${t(p.b[+id[1]], n)}</text></g>`).join('');
+  const ho = [['h0', 112, 'links'], ['h1', 248, 'rechts']].map(([id, x, n]) => `<g data-ziel="${id}"><rect x="${x - 14}" y="180" width="28" height="60" fill="transparent"/><line x1="${x}" x2="${x}" y1="42" y2="298"/><text x="${x + (id === 'h0' ? 6 : -6)}" y="216" text-anchor="${id === 'h0' ? 'start' : 'end'}" font-size="16">${t(p.h[+id[1]], n)}</text></g>`).join('');
+  const wa = [['w2', 60, 'oben'], ['w1', 170, 'Mitte'], ['w0', 280, 'unten']].map(([id, y, n]) => `<g data-ziel="${id}"><rect x="290" y="${y - 24}" width="70" height="36" fill="transparent"/><line x1="302" x2="346" y1="${y}" y2="${y}"/><text x="324" y="${y - 7}" text-anchor="middle" font-size="14">${t(p.w[+id[1]], n)}</text></g>`).join('');
+  return `<svg class="oeff" viewBox="0 0 360 340" role="img" aria-label="Wandöffnung mit Messpunkten"><path d="M20 10H282V300H270V40H90V300H20z" fill="var(--mauer)"/><path d="M302 10h44v290h-44z" fill="var(--mauer)"/><path d="M10 300H350" stroke="var(--ink)" stroke-width="3"/>${br}${ho}${wa}<text x="180" y="326" text-anchor="middle" font-size="14">Wandöffnung</text><text x="324" y="326" text-anchor="middle" font-size="14">Wandstärke</text></svg>`;
+}
+
+function ergebnis(p) {
+  const r = werte(p);
+  if (r.stufe === 'offen') return `<p class="st offen">Noch offen</p><ul>${r.fehlt.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
+  const alt = r.alternativen?.length ? `<p class="klein soft">Ginge auch: ${r.alternativen.map(z => `${z.nenn} mm (${z.von} bis ${z.bis})`).join(', ')}</p>` : '';
+  return `<p class="st ${r.stufe}">${STUFE[r.stufe]}</p><div class="g2"><div>Türblatt<div class="z">${r.tuer ? r.tuer.br + ' × ' + r.tuer.ho : 'offen'}</div><span class="klein">${FALZ[p.falz]}, ${DIN[p.din]}</span></div><div>Zarge<div class="z">${r.zarge ? r.zarge.nenn : 'offen'}</div><span class="klein">${r.zarge?.von ? `verstellbar ${r.zarge.von} bis ${r.zarge.bis} mm` : r.zarge ? 'selbst festgelegt' : ''}</span></div></div>${alt}<p class="klein">Gerechnet mit Breite ${r.B}, Höhe ${r.H}, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm.</p>${r.hinweise.length ? `<ul>${r.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`;
+}
+
+// ---- Ansichten ----
+const kopf = (p, tab) => `<h1>${esc(p.name || 'Neues Projekt')}</h1><nav aria-label="Projekt">${[['auf', 'Aufmaß'], ['anf', 'Anfrage'], ['ang', 'Angebot'], ['ab', 'Bestellung']].map(([k, t]) => `<a href="#${p.id}-${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`;
+
+const ANSICHT = {
+  start() {
+    const l = projekte();
+    return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Hersteller und Firma</a></div>`;
+  },
+  auf(p) {
+    return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
+    <h2>Türen</h2>${p.pos.length ? `<div class="liste">${p.pos.map((x, i) => { const r = werte(x); return `<a href="#${p.id}-tuer-${x.id}"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b><span class="st ${r.stufe}">${STUFE[r.stufe]}</span><span class="soft">${esc(beschreibung(x, r) || r.fehlt.concat(r.hinweise)[0] || '')}</span></a>`; }).join('')}</div>` : '<p class="soft">Noch keine Tür aufgenommen.</p>'}
+    <div class="reihe" style="margin-top:18px"><button class="voll" data-a="tuer">Tür aufnehmen</button><button class="weg" data-a="projektweg">Projekt löschen</button></div>`;
+  },
+  tuer(p, x) {
+    const f = 'pos.' + x.id + '.', eig = Object.keys(cfg().eigene), i = p.pos.indexOf(x);
+    return `<p><a href="#${p.id}-auf" style="color:var(--blau)">${esc(p.name || 'Projekt')}</a></p><h1>Tür ${i + 1}</h1><div class="zwei"><div><div id="bild">${oeffnung(x)}</div>
+    <fieldset class="block"><legend>Breite der Öffnung</legend><div class="g3">${['unten', 'Mitte', 'oben'].map((n, k) => mass('b' + k, n, f + 'b.' + k, x.b[k])).join('')}</div></fieldset>
+    <fieldset class="block"><legend>Höhe der Öffnung</legend><div class="g3">${['links', 'rechts'].map((n, k) => mass('h' + k, n, f + 'h.' + k, x.h[k])).join('')}${feld('boden', 'Boden fehlt noch', f + 'boden', x.boden, 'class="mass" data-t="zahl" inputmode="numeric" autocomplete="off"')}</div><p class="klein soft" style="margin-top:6px">Trage bei „Boden fehlt noch“ ein, wie viele Millimeter Estrich und Belag noch kommen. Bei fertigem Boden 0.</p></fieldset>
+    <fieldset class="block"><legend>Wandstärke mit Putz und Fliesen</legend><div class="g3">${['unten', 'Mitte', 'oben'].map((n, k) => mass('w' + k, n, f + 'w.' + k, x.w[k])).join('')}</div></fieldset></div>
+    <div class="kleb"><div class="erg" id="erg" aria-live="polite">${ergebnis(x)}</div>
+    <fieldset class="block"><legend>Drehrichtung</legend><p class="klein soft">Stell dich auf die Seite, zu der die Tür aufgeht. Sitzen die Bänder links, ist es DIN links.</p>${wahl('Drehrichtung', f + 'din', x.din, [['L', 'DIN links', tuerBild('L')], ['R', 'DIN rechts', tuerBild('R')]])}</fieldset>
+    <div class="block">${wahl('Falz', f + 'falz', x.falz, [['G', 'gefälzt'], ['S', 'stumpf']])}</div>
+    <div class="g2 block">${feld('raum', 'Raum', f + 'raum', x.raum)}<label for="herst">Hersteller<select id="herst" data-f="${f}herst"><option value="">Bitte wählen</option>${[...new Set([...Object.keys(L.HERSTELLER), ...eig])].map(h => `<option ${h === x.herst ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>${feld('modell', 'Modell und Oberfläche', f + 'modell', x.modell)}${feld('menge', 'Stückzahl', f + 'menge', x.menge, 'data-t="menge" inputmode="numeric"')}</div>
+    <p class="klein soft" id="quelle" style="margin-top:8px">${quelle(x)}</p>
+    <details class="block"><summary>Maße selbst festlegen, wenn keine Normgröße passt</summary><div class="g3" style="margin-top:8px">${mass('sbr', 'Türblatt Breite', f + 'sbr', x.sbr)}${mass('sho', 'Türblatt Höhe', f + 'sho', x.sho)}${feld('sws', 'Zarge Wandstärke', f + 'sws', x.sws, 'class="mass" data-t="mm" inputmode="decimal"')}</div></details></div></div>
+    <div class="reihe" style="margin-top:28px"><button class="voll" data-a="tuer">Nächste Tür</button><a class="knopf" href="#${p.id}-auf">Zur Übersicht</a><button class="weg" data-a="tuerweg">Tür löschen</button></div>`;
+  },
+  anf(p) {
+    const offen = p.pos.filter(x => !werte(x).bestellbar).length;
+    return kopf(p, 'anf') + `<div class="g2">${feld('haendler', 'Großhändler', 'haendler', p.haendler)}${feld('mail', 'E-Mail', 'mail', p.mail, 'inputmode="email"')}</div>
+    ${offen ? `<p class="st offen" style="margin-top:16px">${offen} ${offen === 1 ? 'Tür ist' : 'Türen sind'} noch nicht bestellbar und ${offen === 1 ? 'fehlt' : 'fehlen'} in der Anfrage.</p>` : ''}
+    <label for="anftext" style="margin-top:16px">Anfragetext<textarea id="anftext" rows="16" readonly>${esc(anfrage(p))}</textarea></label>
+    <div class="reihe" style="margin-top:14px"><button class="voll" data-kopie="anftext">Text kopieren</button><a class="knopf" id="mailto" href="${esc(mailto(p))}">Im Mailprogramm öffnen</a></div><p class="klein soft" style="margin-top:8px">Die App verschickt noch nichts selbst.</p>`;
+  },
+  ang(p) {
+    return kopf(p, 'ang') + `<p>Trage die Einkaufspreise netto je Stück aus dem Angebot des Großhändlers ein. Der Aufschlag gilt für Tür und Zarge, die Montage kommt unverändert dazu.</p><div class="g4">${feld('auf', 'Aufschlag in %', 'aufschlag', String(p.aufschlag).replace('.', ','), 'data-t="dez" inputmode="decimal"')}${feld('mwst', 'MwSt. in %', 'mwst', String(p.mwst).replace('.', ','), 'data-t="dez" inputmode="decimal"')}</div>
+    ${p.pos.map((x, i) => `<div class="pos"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b> <span class="soft">${x.menge} Stück</span><p class="klein soft">${esc(beschreibung(x) || 'Aufmaß unvollständig')}</p><div class="g4">${feld('t' + x.id, 'EK Tür', `pos.${x.id}.ekT`, geld(x.ekT), 'data-t="geld" inputmode="decimal"')}${feld('z' + x.id, 'EK Zarge', `pos.${x.id}.ekZ`, geld(x.ekZ), 'data-t="geld" inputmode="decimal"')}${feld('m' + x.id, 'Montage', `pos.${x.id}.mont`, geld(x.mont), 'data-t="geld" inputmode="decimal"')}<div><span class="lab">Verkauf je Stück</span><b id="v${x.id}" style="font-size:20px"></b></div></div></div>`).join('')}
+    <h2>Summe</h2><div class="sum" id="summe"></div>
+    <h2>Angebot an den Kunden</h2><label for="angtext">Ohne Einkaufspreise und Aufschlag<textarea id="angtext" rows="18" readonly></textarea></label><div class="reihe" style="margin-top:14px"><button class="voll" id="angkopie" data-kopie="angtext">Text kopieren</button></div>`;
+  },
+  ab(p) {
+    const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Hersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
+    return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2><p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p><div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
+    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div></div>`).join('')}
+    <div class="erg" style="margin-top:22px" id="frei" aria-live="polite"></div>`;
+  },
+  hersteller() {
+    const e = cfg().eigene;
+    return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Hersteller und Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
+    <h2>Hersteller hinzufügen oder ändern</h2><div class="zwei"><div>${feld('hname', 'Name', '', '')}<label for="htab" style="margin-top:12px">Je Zeile ein Nennmaß mit Verstellbereich<textarea id="htab" rows="7" placeholder="100 -5 +15&#10;120 -5 +15"></textarea></label><p id="hfehler" class="st falsch"></p><button class="voll" data-a="hsichern">Hersteller speichern</button></div><div>${Object.keys(e).length ? Object.entries(e).map(([n, h]) => `<div class="pos"><b>${esc(n)}</b><p class="klein soft">${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ')}</p><div class="reihe"><button data-hedit="${esc(n)}">Ändern</button><button class="weg" data-hweg="${esc(n)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch keine eigenen Hersteller.</p>'}</div></div>
+    ${window.claude ? '' : '<h2>Sicherung</h2><p>Deine Projekte liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung.</p><div class="reihe"><button data-a="sichernDatei">Sicherung speichern</button><label class="knopf" for="laden">Sicherung laden</label><input type="file" id="laden" accept=".json,application/json" hidden></div>'}
+    <h2>Hinterlegte Verstellbereiche</h2>${Object.entries(L.HERSTELLER).map(([n, h]) => `<details class="pos"><summary><b>${n}</b>${h.teil ? ' <span class="offen">unvollständig</span>' : ''}</summary><p class="klein soft">${h.quelle}</p><p>${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ') || 'Noch keine Nennmaße.'}</p>${e[n] ? '<p class="offen">Es gilt deine eigene Tabelle oben.</p>' : ''}<button data-hedit="${n}">Übernehmen und ändern</button></details>`).join('')}`;
+  }
+};
+const quelle = x => { return cfg().eigene[x.herst] ? 'Von dir hinterlegte Tabelle.' : L.HERSTELLER[x.herst] ? 'Quelle: ' + L.HERSTELLER[x.herst].quelle : ''; };
+
+function anfrage(p) {
+  const l = p.pos.filter(x => werte(x).bestellbar);
+  return `Guten Tag,\n\nbitte bieten Sie mir folgende Innentüren mit Zarge an${p.name ? ', Bauvorhaben ' + p.name : ''}:\n\n${l.map(x => { const r = werte(x); return `Pos. ${p.pos.indexOf(x) + 1}: ${x.menge} Stück, ${x.raum || 'ohne Raumangabe'}\n${beschreibung(x, r)}\nWandöffnung gemessen: ${r.B} × ${r.H} mm, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm`; }).join('\n\n') || '(noch keine fertige Position)'}\n\nBitte nennen Sie die Preise je Stück netto, getrennt nach Tür und Zarge, und die Lieferzeit.\n\nMit freundlichen Grüßen\n${cfg().firma}`;
+}
+const mailto = p => `mailto:${encodeURIComponent(p.mail || '').replace('%40', '@')}?subject=${encodeURIComponent('Anfrage Innentüren ' + (p.name || ''))}&body=${encodeURIComponent(anfrage(p))}`;
+function angebot(p, q) {
+  return `${cfg().firma ? cfg().firma + '\n\n' : ''}Angebot vom ${datum(Date.now())}\n${[p.kunde, p.adresse].filter(Boolean).join('\n')}\n${p.name ? 'Bauvorhaben: ' + p.name + '\n' : ''}\n${p.pos.map((x, i) => `Pos. ${i + 1}: ${x.raum || 'Innentür'}\n${beschreibung(x)}, inklusive Montage\n${x.menge} × ${euro(q.zeilen[i].vk)} = ${euro(q.zeilen[i].summe)}`).join('\n\n')}\n\nNetto: ${euro(q.netto)}\nMwSt. ${String(p.mwst).replace('.', ',')} %: ${euro(q.mwst)}\nGesamt: ${euro(q.brutto)}`;
+}
+
+// Aktualisiert nur Ausgaben, nie das Feld, in dem gerade getippt wird.
+function auffrischen() {
+  const { tab, pos } = route(), p = P(); if (!p) return;
+  if (tab === 'tuer') { const x = posVon(pos); if (!x) return; $('bild').innerHTML = oeffnung(x); $('erg').innerHTML = ergebnis(x); $('quelle').textContent = quelle(x); aktiv(); }
+  if (tab === 'anf') { $('anftext').value = anfrage(p); $('mailto').href = mailto(p); }
+  if (tab === 'ang') {
+    const q = L.preis(p), fertig = p.pos.every(x => werte(x).bestellbar) && q.voll;
+    q.zeilen.forEach(z => { $('v' + z.id).textContent = z.voll ? euro(z.vk) : 'Preis fehlt'; });
+    $('summe').innerHTML = [['Einkauf Material', q.ek], ['Dein Aufschlag', q.material], ['Netto', q.netto], ['MwSt.', q.mwst]].map(([n, v]) => `<span>${n}</span><span>${euro(v)}</span>`).join('') + `<b>Gesamt</b><b>${euro(q.brutto)}</b>`;
+    $('angtext').value = fertig ? angebot(p, q) : 'Das Angebot erscheint, sobald jedes Aufmaß fertig ist und alle Preise eingetragen sind.'; $('angkopie').disabled = !fertig;
+  }
+  if (tab === 'ab') {
+    let falsch = 0, offen = 0;
+    const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : v;
+    p.pos.forEach(x => L.abgleich(x, cfg().eigene).felder.forEach(f => {
+      const el = $('s' + f.k + x.id); el.className = 'soll ' + (f.status === 'ohneSoll' ? 'offen' : f.status);
+      el.textContent = f.status === 'ok' ? 'Stimmt überein' : f.status === 'falsch' ? `Falsch, laut Aufmaß: ${text(f.k, f.soll)}` : f.status === 'ohneSoll' ? 'Fehlt im Aufmaß' : 'Noch eintragen';
+      if (f.status === 'falsch') falsch++; else if (f.status !== 'ok') offen++; }));
+    const n = p.abAnzahl, st = $('abnst'); st.textContent = n == null ? 'Noch eintragen' : n === p.pos.length ? 'Stimmt überein' : `Falsch, im Aufmaß sind es ${p.pos.length}`; st.className = 'klein ' + (n == null ? 'offen' : n === p.pos.length ? 'ok' : 'falsch');
+    if (n == null) offen++; else if (n !== p.pos.length) falsch++;
+    const geht = L.freigabeMoeglich(p, cfg().eigene), frei = geht && p.frei && p.frei.sig === L.signatur(p, cfg().eigene);
+    $('frei').innerHTML = frei ? `<p class="z ok">Freigegeben</p><p>Am ${datum(p.frei.am)}. Ändert sich das Aufmaß oder die Bestätigung, erlischt die Freigabe.</p>` : `<p class="z ${falsch ? 'falsch' : geht ? 'ok' : 'offen'}">${falsch ? falsch + (falsch === 1 ? ' Abweichung' : ' Abweichungen') : geht ? 'Alles stimmt überein' : offen + (offen === 1 ? ' Angabe offen' : ' Angaben offen')}</p>${falsch ? '<p>Lass die Auftragsbestätigung vom Großhändler korrigieren, bevor du freigibst.</p>' : ''}<button class="voll" data-a="frei" ${geht ? '' : 'disabled'}>Bestellung freigeben</button>`;
+  }
+}
+function zeigen() {
+  const { proj, tab, pos } = route(), p = S[proj];
+  if (proj === 'hersteller') app.innerHTML = ANSICHT.hersteller();
+  else if (!p?.pos || p.del) app.innerHTML = ANSICHT.start();
+  else if (tab === 'tuer' && posVon(pos)) app.innerHTML = ANSICHT.tuer(p, posVon(pos));
+  else if (['anf', 'ang', 'ab'].includes(tab)) app.innerHTML = p.pos.length ? ANSICHT[tab](p) : kopf(p, tab) + '<p class="soft">Nimm zuerst eine Tür auf.</p>';
+  else app.innerHTML = ANSICHT.auf(p);
+  if (p && (p.pos.length || tab === 'tuer')) auffrischen();
+}
+window.addEventListener('hashchange', () => { zeigen(); scrollTo(0, 0); });
+
+// ---- Eingabe ----
+function lesen(el) {
+  const v = el.value.trim(), t = el.dataset.t;
+  if (!t) return el.value; if (v === '') return t === 'menge' ? 1 : t === 'dez' ? 0 : null;
+  if (t === 'mm') return L.mm(v);
+  const z = Number(t === 'geld' || t === 'dez' ? (v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v) : v);
+  if (!isFinite(z) || z < 0) return t === 'dez' ? 0 : t === 'menge' ? 1 : null;
+  return t === 'menge' ? Math.max(1, Math.round(z)) : z;
+}
+const falsch = el => { const v = lesen(el), a = el.id[0]; return el.value.trim() !== '' && el.dataset.t && (v == null || (/^[bhw]\d$/.test(el.id) && !L.gueltig(a, v)) || ((el.dataset.t === 'dez' || el.dataset.t === 'menge') && !/^[\d.,]+$/.test(el.value.trim()))); };
+app.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.cfg) { cfg()[el.dataset.cfg] = el.value; return sichern(cfg()); }
+  if (!el.dataset.f) return;
+  const p = P(), weg = el.dataset.f.split('.'); let o = p;
+  if (weg[0] === 'pos') { o = posVon(weg[1]); weg.splice(0, 2); }
+  if (weg[0] === 'ab') o.ab ||= {};
+  while (weg.length > 1) o = o[weg.shift()];
+  o[weg[0]] = lesen(el); el.removeAttribute('aria-invalid'); sichern(p); auffrischen();
+});
+app.addEventListener('focusout', e => { const el = e.target; if (!el.dataset?.t) return;
+  if (falsch(el)) el.setAttribute('aria-invalid', 'true'); else if (el.dataset.t === 'mm' && el.value.trim()) el.value = lesen(el); });
+const FOLGE = ['b0', 'b1', 'b2', 'h0', 'h1', 'boden', 'w0', 'w1', 'w2'];
+let ziel = 'b0';
+function aktiv() { app.querySelectorAll('.oeff g').forEach(g => g.classList.toggle('an', g.dataset.ziel === document.activeElement?.id)); }
+app.addEventListener('focusin', e => { if (FOLGE.includes(e.target.id)) { ziel = e.target.id; e.target.select(); } if (route().tab === 'tuer') aktiv(); });
+function weiter(id) { const n = FOLGE[FOLGE.indexOf(id) + 1]; if (n) $(n).focus(); else $(id).blur(); }
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && FOLGE.includes(e.target.id)) { e.preventDefault(); if (!falsch(e.target)) weiter(e.target.id); } });
+
+// ---- Aktionen ----
+function melden(t) { const m = $('meldung'); m.textContent = t; m.hidden = false; clearTimeout(melden.t); melden.t = setTimeout(() => { m.hidden = true; }, 6000); }
+function fragen(text, ja) {
+  const d = document.createElement('dialog'); d.innerHTML = '<p></p><div class="reihe"><button class="voll" value="1">Löschen</button><button value="">Behalten</button></div>';
+  d.querySelector('p').textContent = text; d.onclick = e => { if (e.target.tagName === 'BUTTON') { const j = e.target.value; d.close(); if (j) ja(); } }; d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
+const AKTION = {
+  projekt() { const p = neuProj(); sichern(p); location.hash = p.id + '-auf'; },
+  beispiel() {
+    const p = Object.assign(neuProj(), { name: 'Beispiel Musterweg 4', kunde: 'Familie Muster', haendler: 'Holzhandel Muster', aufschlag: 25 });
+    p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', herst: 'WESTAG', modell: 'CPL weiß', ekT: 145, ekZ: 118, mont: 95 },
+      { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', herst: 'PRÜM', modell: 'CPL weiß', ekT: 145, ekZ: 109, mont: 95 },
+      { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), ...x }));
+    sichern(p); location.hash = p.id + '-auf';
+  },
+  tuer() { const p = P(), x = neuPos(p.pos.at(-1)); p.pos.push(x); sichern(p); location.hash = `${p.id}-tuer-${x.id}`; },
+  tuerweg() { fragen('Diese Tür mit allen Maßen löschen?', () => { const p = P(); p.pos = p.pos.filter(x => x.id !== route().pos); sichern(p); location.hash = p.id + '-auf'; }); },
+  projektweg() { fragen('Dieses Projekt mit allen Türen löschen?', () => { const p = P(); p.del = true; sichern(p); location.hash = 'start'; }); },
+  frei() { const p = P(); if (!L.freigabeMoeglich(p, cfg().eigene)) return; p.frei = { am: Date.now(), sig: L.signatur(p, cfg().eigene) }; sichern(p); auffrischen(); },
+  sichernDatei() {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ aufmass: 1, daten: S })], { type: 'application/json' }));
+    a.download = 'aufmass-sicherung-' + new Date().toLocaleDateString('sv-SE') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  },
+  hsichern() {
+    const n = $('hname').value.trim(), { tab, fehler } = L.tabelleLesen($('htab').value);
+    const m = !n ? 'Name fehlt.' : fehler.length ? `Zeile ${fehler.join(', ')}: bitte Nennmaß, von und bis eintragen.` : !tab.length ? 'Trage mindestens ein Nennmaß ein.' : '';
+    if (m) { $('hfehler').textContent = m; return; }
+    cfg().eigene[n] = { tab }; sichern(cfg()); zeigen();
+  }
+};
+app.addEventListener('click', async e => {
+  const g = e.target.closest('[data-ziel]'); if (g) return $(g.dataset.ziel).focus();
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.a) AKTION[b.dataset.a]();
+  if (b.dataset.hweg) fragen(`${b.dataset.hweg} löschen?`, () => { delete cfg().eigene[b.dataset.hweg]; sichern(cfg()); zeigen(); });
+  if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
+  if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
+});
+
+// Beim Laden gewinnt je Projekt der neuere Stand, vorhandene Projekte gehen nicht verloren.
+app.addEventListener('change', async e => {
+  if (e.target.id !== 'laden' || !e.target.files[0]) return;
+  try {
+    const j = JSON.parse(await e.target.files[0].text()); if (j.aufmass !== 1 || !j.daten) throw 0; let n = 0;
+    for (const [id, d] of Object.entries(j.daten)) {
+      const gut = id === 'einstellungen' ? d.eigene : /^p[a-z0-9]+$/.test(id) && Array.isArray(d.pos) && d.pos.every(x => /^[a-z0-9]+$/.test(x.id));
+      if (gut && d.id === id && !(S[id]?.updated >= d.updated)) { S[id] = d; n++; }
+    }
+    lokal(); zeigen(); melden(n + ' Einträge übernommen.');
+  } catch { melden('Diese Datei ist keine Sicherung der App.'); }
+});
+
+// ---- Messgerät ----
+function messwert(v) {
+  if (route().tab !== 'tuer') return melden(`Gemessen: ${v} mm. Öffne eine Tür, um den Wert zu übernehmen.`);
+  let id = FOLGE.includes(document.activeElement?.id) ? document.activeElement.id : ziel;
+  if (id === 'boden') id = 'w0';
+  if (!L.gueltig(id[0], v)) return melden(`${v} mm passt nicht zu diesem Feld. Steht das Gerät auf Meter?`);
+  const el = $(id); el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); weiter(id);
+}
+$('bt').addEventListener('click', async () => {
+  const hilfe = 'Hier geht die direkte Verbindung nicht. Maße kannst du eintippen. Arbeitet dein Messgerät als Bluetooth-Tastatur, tippt es den Wert ins markierte Feld.';
+  if (!navigator.bluetooth) return melden(hilfe);
+  try { const n = await Geraet.verbinden(messwert, () => { $('bt').textContent = 'Messgerät'; melden('Messgerät getrennt.'); }); $('bt').textContent = 'Verbunden'; melden(n + ' ist verbunden.'); }
+  catch (e) { if (e.name === 'NotFoundError') return; melden(e.name === 'SecurityError' ? hilfe : 'Verbindung fehlgeschlagen. ' + (e.name === 'Error' ? e.message : 'Ist das Gerät an und in der Nähe?')); }
+});
+zeigen(); konto();
+if (!window.claude && isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
