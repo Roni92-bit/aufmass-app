@@ -77,6 +77,7 @@ function modellText(zl) {
   return zl.slice(0, 2).join(', ').replace(/^(?:Pos\.?\s*)?\d+[.)]?\s+/i, '').replace(/^\d{5,}\s+/, '').replace(/^\d+(?:,\d+)?\s*(?:stück|stck|stk|st)\b\s*/i, '')
     .replace(/\d{2,4}(?:,\d)?\s*(?:mm|cm)?\s*[x×*/]\s*\d[\d,x×*/ ]*(?:mm|cm)?/gi, '').replace(/\bdin[ -]*(?:links|rechts|l|r)\b/gi, '').replace(/\s\d+,\d{2}(?=,|\s|$)/g, '').replace(/\s+/g, ' ').replace(/(?:\s*,)+/g, ',').replace(/[ ,]+$/, '').trim();
 }
+const ausfuehrung = t => [...t.matchAll(re(W + '(?:(bb|buntbart\\p{L}*)|(wc|bad(?:ezimmer|ezellen)?-?schlo(?:ss|ß))|(pz|profilzylinder\\p{L}*))' + E, 'giu'))].map(x => x[1] ? 'BB' : x[2] ? 'WC' : 'PZ');
 function merkmale(b, eigene = []) {
   // Paketzeilen wiederholen Teilmengen, Verstellbereiche nennen fremde Wandstärken.
   const zl = b.zeilen.filter(l => !/^paket\b/i.test(l) && !/verstellbereich|\/\s*\+\s*\d/i.test(l));
@@ -107,13 +108,23 @@ function merkmale(b, eigene = []) {
   const h = Object.entries(HERST).filter(([, r]) => re(W + r + E).test(t)).map(([n]) => n);
   for (const n of eigene) if (!(n in HERST) && t.toLowerCase().includes(n.toLowerCase())) h.push(n);
   e.herst = eindeutig(h);
-  e.modell = modellText(zl);
+  // WC zählt nur in einer Zeile mit „Schloss“, sonst könnte es der Raumname sein.
+  if (e.art === 'tuer' || e.art === 'element') {
+    const s = zl.filter(l => /schloss|schloß/i.test(l)).join(' ');
+    e.schloss = eindeutig(s && ausfuehrung(s).length ? ausfuehrung(s) : ausfuehrung(t).filter(x => x !== 'WC'));
+  }
+  if (e.art === 'sonst' && /drücker|türgriff|rosettengarnitur|schildgarnitur|(?:bb|wc|pz)[- ]?garnitur/i.test(kopf) && !/drückerstift/i.test(kopf)) {
+    e.art = 'druecker';
+    const d = zl.filter(l => /\p{L}{3}/u.test(l)).slice(0, 3);
+    e.fuer = eindeutig(ausfuehrung(d.join(' ')));
+    e.modell = d.slice(0, 2).join(' ').replace(/^(?:[\d.]+\s+)+(?=\D)/, '').replace(re(W + '(?:bb|wc|pz)(?:[- ]?(?:garnitur|gelocht|lochung))?' + E, 'giu'), '').replace(/\s+/g, ' ').replace(/(?:\s*,)+/g, ',').replace(/[ ,]+$/, '').trim();
+  } else e.modell = modellText(zl);
   return e;
 }
 const worte = s => String(s || '').toLowerCase().match(/[\p{L}\d]+/gu) || [];
 const enthaelt = (text, gesucht) => { const w = new Set(worte(text)), g = worte(gesucht); return g.length > 0 && g.every(x => w.has(x)); };
 
-const PRUEF = { tuer: ['br', 'ho', 'din', 'falz', 'band', 'herst'], zarge: ['br', 'ho', 'din', 'falz', 'band', 'herst', 'ws'], element: ['br', 'ho', 'din', 'falz', 'band', 'herst', 'ws'] };
+const PRUEF = { tuer: ['br', 'ho', 'din', 'falz', 'band', 'herst', 'schloss'], zarge: ['br', 'ho', 'din', 'falz', 'band', 'herst', 'ws'], element: ['br', 'ho', 'din', 'falz', 'band', 'herst', 'ws', 'schloss'] };
 function punkte(e, s, raum) {
   let falsch = 0, gut = 0;
   for (const k of PRUEF[e.art]) if (e[k] != null && s[k] != null) e[k] === s[k] ? gut++ : falsch++;
@@ -145,6 +156,7 @@ function zuordnen(eintraege, soll, bekannt = {}) {
       // Drehrichtung und Größe müssen bei beiden Teilen gelesen sein, sonst bleibt das Feld offen.
       for (const k of ['din', 'br', 'ho']) if (ab[k] === s[k] && teile.some(q => q.e[k] == null)) delete ab[k];
       if (z.e.ws != null) ab.ws = z.e.ws;
+      if (t.e.schloss != null) ab.schloss = t.e.schloss;
       if (teile.every(q => q.rest != null)) {
         const m = teile.map(q => q.hat.at(-1) === s || q.rest < 0 ? s.menge + q.rest : s.menge); ab.menge = m.find(x => x !== s.menge) ?? s.menge;
       }
@@ -155,10 +167,40 @@ function zuordnen(eintraege, soll, bekannt = {}) {
   }
   return { ergebnis, uebrig: [...offen], sonst: eintraege.filter(e => e.art === 'sonst') };
 }
-function auslesen(seiten, soll, eigene, bekannt) {
+// soll: [{k, art, modell, menge}] aus Logik.drkSoll. Liefert je Schlüssel, was bestätigt ist.
+function drueckerZuordnen(eintraege, soll, bekannt = {}) {
+  const alle = eintraege.filter(e => e.art === 'druecker'), rest = new Set(alle), ab = {}, unklar = alle.some(e => !e.fuer);
+  const summe = l => l.some(e => e.menge == null) ? null : l.reduce((s, e) => s + e.menge, 0);
+  const passt = (e, s) => s.modell && (enthaelt(e.text, s.modell) || bekannt['drücker ' + s.modell.toLowerCase()]?.includes(e.modell));
+  const nimm = (s, l, sicher) => { l.forEach(e => rest.delete(e)); const m = summe(l); ab[s.k] = { ...(m == null ? {} : { menge: m }), ...(sicher ? { modell: s.modell } : {}), text: [...new Set(l.map(e => e.modell))].join(' | ') }; };
+  for (const s of soll) { const l = [...rest].filter(e => e.fuer === s.art && passt(e, s)); if (l.length) nimm(s, l, true); }
+  // Anderer Wortlaut: Menge übernehmen, das Modell bestätigt der Mensch.
+  for (const s of soll) if (!ab[s.k]) {
+    const l = [...rest].filter(e => e.fuer === s.art), e = l.find(x => x.menge === s.menge) || l[0];
+    if (e) nimm(s, [e], false); else if (!unklar) ab[s.k] = { menge: 0, text: '' };
+  }
+  return { ab, anzahl: summe(alle), uebrig: [...rest] };
+}
+// Prüft die Bestätigung gegen sich selbst, unabhängig vom Aufmaß.
+// ohneDruecker: laut Aufmaß bekommt mindestens eine Tür keinen Drücker, dann sind zu wenige normal.
+function widersprueche(eintraege, ohneDruecker) {
+  const r = [], summe = l => l.some(e => e.menge == null) ? null : l.reduce((s, e) => s + e.menge, 0), z = (n, e, m) => `${n === 0 ? 'keine' : n} ${n === 1 ? e : m}`;
+  const tueren = eintraege.filter(e => e.art === 'tuer' || e.art === 'element'), zargen = eintraege.filter(e => e.art === 'zarge' || e.art === 'element'), drk = eintraege.filter(e => e.art === 'druecker');
+  const t = summe(tueren), g = summe(zargen), d = summe(drk);
+  if (t != null && g != null && t !== g) r.push(`${z(t, 'Tür', 'Türen')}, aber ${z(g, 'Zarge', 'Zargen')}.`);
+  if (!drk.length || t == null || d == null) return r;
+  if (d > t || (d < t && !ohneDruecker)) r.push(`${z(t, 'Tür', 'Türen')}, aber ${z(d, 'Drückergarnitur', 'Drückergarnituren')}.`);
+  if (tueren.some(e => !e.schloss) || drk.some(e => !e.fuer)) return r;
+  for (const [k, n] of [['BB', 'Buntbart'], ['WC', 'WC'], ['PZ', 'Profilzylinder']]) {
+    const s = summe(tueren.filter(e => e.schloss === k)), x = summe(drk.filter(e => e.fuer === k));
+    if (x > s || (x < s && !ohneDruecker)) r.push(`${z(x, 'Drückergarnitur', 'Drückergarnituren')} für ${n}, aber ${z(s, 'Tür', 'Türen')} mit diesem Schloss.`);
+  }
+  return r;
+}
+function auslesen(seiten, soll, eigene, bekannt, drkSoll = []) {
   const roh = seiten.map(zeilen), text = roh.flat().map(l => l.text).join('\n');
   const eintraege = bloecke(ohneRahmen(roh)).map(x => merkmale(x, eigene));
-  return { text, lieferschein: /lieferschein/i.test(text.replace(/ /g, '')) && !/auftragsbest[äa]tigung/i.test(text.replace(/ /g, '')), eintraege, ...zuordnen(eintraege, soll, bekannt) };
+  return { text, lieferschein: /lieferschein/i.test(text.replace(/ /g, '')) && !/auftragsbest[äa]tigung/i.test(text.replace(/ /g, '')), eintraege, ...zuordnen(eintraege, soll, bekannt), druecker: drueckerZuordnen(eintraege, drkSoll, bekannt) };
 }
 async function pdfSeiten(datei) {
   const pdf = await import('./pdf/pdf.min.mjs');
@@ -167,6 +209,6 @@ async function pdfSeiten(datei) {
   try { const d = await auftrag.promise, s = []; for (let i = 1; i <= d.numPages; i++) s.push((await (await d.getPage(i)).getTextContent()).items.filter(x => 'str' in x)); return s; }
   finally { auftrag.destroy(); }
 }
-const api = { zeilen, bloecke, merkmale, masse, zuordnen, auslesen, pdfSeiten };
+const api = { zeilen, bloecke, merkmale, masse, zuordnen, drueckerZuordnen, widersprueche, auslesen, pdfSeiten };
 if (typeof module !== 'undefined') module.exports = api; else window.AB = api;
 }

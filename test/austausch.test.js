@@ -27,3 +27,5 @@ A.throws(() => X.lesen('{}')); A.throws(() => X.lesen('hallo'));
 const boese = datei({ p2: neu('h', { id: 'p2', pos: [{ id: 'a', menge: '<img>', b: ['<b>'], din: '"x' }] }), x: { id: 'p"3', pos: [] } }).projekte;
 A.equal(boese.length, 1); A.deepEqual([boese[0].pos[0].menge, boese[0].pos[0].b[0], boese[0].pos[0].din], [1, null, '']);
 console.log('ok');
+{ const p = { ...neu('h'), abDrkAnzahl: 1, drkMehr: 0, abDrk: { 'BB|eins': { menge: 1, modell: 'Eins', text: 'Eins' } }, pos: [{ ...pos[0], schloss: 'BB', drk: 'J', drkModell: 'Eins', ekD: 12, ab: { schloss: 'BB' } }] }, q = datei({ p1: p }).projekte[0];
+  A.deepEqual(q.abDrk, p.abDrk); A.equal(q.abDrkAnzahl, 1); A.deepEqual([q.pos[0].schloss, q.pos[0].drk, q.pos[0].drkModell, q.pos[0].ekD, q.pos[0].ab.schloss], ['BB', 'J', 'Eins', 12, 'BB']); }

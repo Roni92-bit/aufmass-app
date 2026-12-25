@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER;
+const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -64,19 +64,22 @@ const cfg = () => { const c = S.einstellungen ||= { id: 'einstellungen', updated
 const gewaehlt = p => cfg().haendler.filter(h => (p.haendlerIds || []).includes(h.id));
 const mailOk = m => /^[^\s@<>,;?&]+@[^\s@<>,;?&]+\.[^\s@<>,;?&]+$/.test(m);
 const projekte = () => Object.values(S).filter(p => p.pos && !p.del).sort((a, b) => b.updated - a.updated);
-const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], bodenArt: v ? L.bodenArt(v) : '', boden: v && L.bodenArt(v) === 'F' ? 0 : null, din: '', falz: v?.falz || 'G', band: v?.band || '', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
+const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], bodenArt: v ? L.bodenArt(v) : '', boden: v && L.bodenArt(v) === 'F' ? 0 : null, din: '', falz: v?.falz || 'G', band: v?.band || '', schloss: v?.schloss || '', drk: v?.drk || '', drkModell: v?.drkModell || '', ekD: null, herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
+// Das WC-Schloss gilt meist nur für einen Raum, darum übernimmt die nächste Tür das letzte andere Schloss.
+const schlossVor = l => l.findLast(x => x.schloss && x.schloss !== 'WC')?.schloss || '';
 const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendlerIds: [], aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
 const werte = p => L.auswerten(p, cfg().eigene);
 function route() { const [proj, tab, pos] = location.hash.slice(1).split('-'); return { proj, tab, pos }; }
 const P = () => S[route().proj], posVon = id => P().pos.find(p => p.id === id);
 const beschreibung = (p, r = werte(p)) => r.bestellbar
-  ? `Innentür ${FALZ[p.falz]}, ${DIN[p.din]}, Türblatt ${r.tuer.br} × ${r.tuer.ho} mm${r.tuer.sonder ? ' (Sondermaß)' : ''}, Zarge Wandstärke ${r.zarge.nenn} mm, ${p.herst}${p.modell ? ', ' + p.modell : ''}, Bänder ${BAND[p.band]}` : '';
+  ? `Innentür ${FALZ[p.falz]}, ${DIN[p.din]}, Türblatt ${r.tuer.br} × ${r.tuer.ho} mm${r.tuer.sonder ? ' (Sondermaß)' : ''}, Zarge Wandstärke ${r.zarge.nenn} mm, ${p.herst}${p.modell ? ', ' + p.modell : ''}, Bänder ${BAND[p.band]}, Schloss ${SCHLOSS[p.schloss]}, ${p.drk === 'J' ? drkText(p) : 'ohne Drücker'}` : '';
+function drkText(p) { return `Drückergarnitur ${p.drkModell ? p.drkModell.trim() + ' ' : ''}für ${SCHLOSS[p.schloss]}`; }
 
 // ---- Bausteine ----
 const feld = (id, name, pfad, v, x = '') => `<label for="${id}">${name}<input type="text" id="${id}" data-f="${pfad}" value="${esc(v)}" ${x}></label>`;
 const mass = (id, name, pfad, v) => feld(id, name, pfad, v, 'class="mass" data-t="mm" inputmode="decimal" autocomplete="off"');
 const geld = v => v == null ? '' : v.toFixed(2).replace('.', ',');
-const wahl = (name, pfad, v, opts) => `<div class="wahl" role="radiogroup" aria-label="${name}">${opts.map(([k, t, bild]) => `<label>${bild || ''}<input type="radio" id="${pfad.replace(/\W/g, '')}${k}" name="${pfad}" data-f="${pfad}" value="${k}" ${v === k ? 'checked' : ''}>${t}</label>`).join('')}</div>`;
+const wahl = (name, pfad, v, opts) => `<div class="wahl" ${opts.length === 3 ? 'data-n="3" ' : ''}role="radiogroup" aria-label="${name}">${opts.map(([k, t, bild]) => `<label>${bild || ''}<input type="radio" id="${pfad.replace(/\W/g, '')}${k}" name="${pfad}" data-f="${pfad}" value="${k}" ${v === k ? 'checked' : ''}>${t}</label>`).join('')}</div>`;
 // Grundriss, Blick auf die Seite, zu der die Tür aufgeht (Bandseite unten).
 const tuerBild = d => { const x = d === 'L' ? 32 : 98, z = 130 - x;
   return `<svg viewBox="0 0 130 92" aria-hidden="true"><path d="M0 8h30v14H0zM100 8h30v14h-30z" fill="var(--mauer)"/><path d="M${x} 22V88" stroke="var(--blau)" stroke-width="5"/><path d="M${x} 88A66 66 0 0 ${d === 'L' ? 0 : 1} ${z} 22" fill="none" stroke="var(--blau)" stroke-dasharray="4 4"/><circle cx="${x}" cy="22" r="5" fill="var(--rot)"/></svg>`; };
@@ -123,6 +126,8 @@ const ANSICHT = {
     <fieldset class="block"><legend>Drehrichtung</legend><p class="klein soft">Stell dich auf die Seite, zu der die Tür aufgeht. Sitzen die Bänder links, ist es DIN links.</p>${wahl('Drehrichtung', f + 'din', x.din, [['L', 'DIN links', tuerBild('L')], ['R', 'DIN rechts', tuerBild('R')]])}</fieldset>
     <div class="block">${wahl('Falz', f + 'falz', x.falz, [['G', 'gefälzt'], ['S', 'stumpf']])}</div>
     <fieldset class="block"><legend>Bänder</legend>${wahl('Bänder', f + 'band', x.band, [['2', 'Zweiteilig<br>V 3400 WF'], ['3', 'Dreiteilig<br>V 0026 WF']])}</fieldset>
+    <fieldset class="block"><legend>Schloss</legend>${wahl('Schloss', f + 'schloss', x.schloss, [['BB', 'Buntbart'], ['WC', 'WC'], ['PZ', 'Profil&shy;zylinder']])}</fieldset>
+    <fieldset class="block"><legend>Drücker</legend>${wahl('Drücker', f + 'drk', x.drk, [['J', 'Mitbestellen'], ['N', 'Kein Drücker']])}<div id="drkfeld" style="margin-top:12px" ${x.drk === 'J' ? '' : 'hidden'}>${feld('drkmodell', 'Hersteller, Modell und Oberfläche', f + 'drkModell', x.drkModell, 'list="drkliste"')}<datalist id="drkliste">${[...new Set(projekte().flatMap(q => q.pos).map(y => (y.drkModell || '').trim()).filter(Boolean))].map(m => `<option value="${esc(m)}">`).join('')}</datalist><p class="klein soft" style="margin-top:6px">Die Garnitur wird passend zum Schloss angefragt.</p></div></fieldset>
     <div class="g2 block">${feld('raum', 'Raum', f + 'raum', x.raum)}<label for="herst">Türhersteller<select id="herst" data-f="${f}herst"><option value="">Bitte wählen</option>${[...new Set([...Object.keys(L.HERSTELLER), ...eig])].map(h => `<option ${h === x.herst ? 'selected' : ''}>${esc(h)}</option>`).join('')}</select></label>${feld('modell', 'Modell und Oberfläche', f + 'modell', x.modell)}${feld('menge', 'Stückzahl', f + 'menge', x.menge, 'data-t="menge" inputmode="numeric"')}</div>
     <p class="klein soft" id="quelle" style="margin-top:8px">${quelle(x)}</p>
     <details class="block"><summary>Maße selbst festlegen, wenn keine Normgröße passt</summary><div class="g3" style="margin-top:8px">${mass('sbr', 'Türblatt Breite', f + 'sbr', x.sbr)}${mass('sho', 'Türblatt Höhe', f + 'sho', x.sho)}${feld('sws', 'Zarge Wandstärke', f + 'sws', x.sws, 'class="mass" data-t="mm" inputmode="decimal"')}</div></details></div></div>
@@ -137,17 +142,18 @@ const ANSICHT = {
     <div class="reihe" style="margin-top:14px"><button class="voll" data-kopie="anftext">Text kopieren</button></div><p class="klein soft" style="margin-top:8px">„E-Mail öffnen“ legt die Anfrage fertig in dein Mailprogramm. Abschicken tust du sie dort selbst.</p>`;
   },
   ang(p) {
-    return kopf(p, 'ang') + `<p>Trage die Einkaufspreise netto je Stück aus dem Angebot des Großhändlers ein. Der Aufschlag gilt für Tür und Zarge, die Montage kommt unverändert dazu.</p><div class="g4">${feld('auf', 'Aufschlag in %', 'aufschlag', String(p.aufschlag).replace('.', ','), 'data-t="dez" inputmode="decimal"')}${feld('mwst', 'MwSt. in %', 'mwst', String(p.mwst).replace('.', ','), 'data-t="dez" inputmode="decimal"')}</div>
-    ${p.pos.map((x, i) => `<div class="pos"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b> <span class="soft">${x.menge} Stück</span><p class="klein soft">${esc(beschreibung(x) || 'Aufmaß unvollständig')}</p><div class="g4">${feld('t' + x.id, 'EK Tür', `pos.${x.id}.ekT`, geld(x.ekT), 'data-t="geld" inputmode="decimal"')}${feld('z' + x.id, 'EK Zarge', `pos.${x.id}.ekZ`, geld(x.ekZ), 'data-t="geld" inputmode="decimal"')}${feld('m' + x.id, 'Montage', `pos.${x.id}.mont`, geld(x.mont), 'data-t="geld" inputmode="decimal"')}<div><span class="lab">Verkauf je Stück</span><b id="v${x.id}" style="font-size:20px"></b></div></div></div>`).join('')}
+    return kopf(p, 'ang') + `<p>Trage die Einkaufspreise netto je Stück aus dem Angebot des Großhändlers ein. Der Aufschlag gilt für Tür, Zarge und Drücker, die Montage kommt unverändert dazu.</p><div class="g4">${feld('auf', 'Aufschlag in %', 'aufschlag', String(p.aufschlag).replace('.', ','), 'data-t="dez" inputmode="decimal"')}${feld('mwst', 'MwSt. in %', 'mwst', String(p.mwst).replace('.', ','), 'data-t="dez" inputmode="decimal"')}</div>
+    ${p.pos.map((x, i) => `<div class="pos"><b>${i + 1}. ${esc(x.raum || 'Ohne Raum')}</b> <span class="soft">${x.menge} Stück</span><p class="klein soft">${esc(beschreibung(x) || 'Aufmaß unvollständig')}</p><div class="g4">${feld('t' + x.id, 'EK Tür', `pos.${x.id}.ekT`, geld(x.ekT), 'data-t="geld" inputmode="decimal"')}${feld('z' + x.id, 'EK Zarge', `pos.${x.id}.ekZ`, geld(x.ekZ), 'data-t="geld" inputmode="decimal"')}${x.drk === 'J' ? feld('d' + x.id, 'EK Drücker', `pos.${x.id}.ekD`, geld(x.ekD), 'data-t="geld" inputmode="decimal"') : ''}${feld('m' + x.id, 'Montage', `pos.${x.id}.mont`, geld(x.mont), 'data-t="geld" inputmode="decimal"')}<div><span class="lab">Verkauf je Stück</span><b id="v${x.id}" style="font-size:20px"></b></div></div></div>`).join('')}
     <h2>Summe</h2><div class="sum" id="summe"></div>
     <h2>Angebot an den Kunden</h2><label for="angtext">Ohne Einkaufspreise und Aufschlag<textarea id="angtext" rows="18" readonly></textarea></label><div class="reihe" style="margin-top:14px"><button class="voll" id="angkopie" data-kopie="angtext">Text kopieren</button></div>
     <h2>Nach Lexware übertragen</h2><p>Kopiere jede Position Feld für Feld in dein Angebot in Lexware. Der Preis ist netto je Stück, mit Montage und Aufschlag.</p><div id="lex"></div>`;
   },
   ab(p) {
     const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Türhersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
-    return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2>${window.claude ? '<p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p>' : `<p>Lade die Auftragsbestätigung als PDF. Die App liest sie auf diesem Gerät aus und vergleicht sie mit dem Aufmaß. Was sie nicht sicher lesen kann, trägst du selbst ein.</p><div class="reihe"><label class="knopf voll" for="abpdf" tabindex="0">PDF laden</label><input type="file" id="abpdf" accept=".pdf,application/pdf" hidden></div><div id="abbericht" style="margin:16px 0">${abBericht(p)}</div>`}<div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
-    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div>${x.abz && x.abm && x.modell && !x.ab?.modell ? `<div class="modellfrage"><p>Dein Modell: <b>${esc(x.modell)}</b><br>In der Bestätigung: <b>${esc(x.abm)}</b></p><button data-modell="${x.id}">Ist dasselbe Modell</button></div>` : ''}${x.abz ? `<details style="margin-top:10px"><summary>Zeilen aus dem PDF</summary><p style="white-space:pre-wrap" class="klein">${esc(x.abz)}</p></details>` : ''}</div>`).join('')}
-    <p class="klein soft" style="margin-top:14px">Nicht verglichen werden Preise, Schloss, Drücker, Lichtausschnitt und Liefertermin.</p><div class="erg" style="margin-top:14px" id="frei" aria-live="polite"></div>`;
+    return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2>${window.claude ? '<p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p>' : `<p>Lade die Auftragsbestätigung als PDF. Die App liest sie auf diesem Gerät aus und vergleicht sie mit dem Aufmaß. Was sie nicht sicher lesen kann, trägst du selbst ein.</p><div class="reihe"><label class="knopf voll" for="abpdf" tabindex="0">PDF laden</label><input type="file" id="abpdf" accept=".pdf,application/pdf" hidden></div><div id="abbericht" style="margin:16px 0">${abBericht(p)}</div>`}<div style="max-width:300px">${feld('abn', 'Türen in der Bestätigung, Stück insgesamt', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
+    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND], ['schloss', 'Schloss', SCHLOSS]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div>${x.abz && x.abm && x.modell && !x.ab?.modell ? `<div class="modellfrage"><p>Dein Modell: <b>${esc(x.modell)}</b><br>In der Bestätigung: <b>${esc(x.abm)}</b></p><button data-modell="${x.id}">Ist dasselbe Modell</button></div>` : ''}${x.abz ? `<details style="margin-top:10px"><summary>Zeilen aus dem PDF</summary><p style="white-space:pre-wrap" class="klein">${esc(x.abz)}</p></details>` : ''}</div>`).join('')}
+    ${drkPruefung(p)}
+    <p class="klein soft" style="margin-top:14px">Nicht verglichen werden Preise, Lichtausschnitt und Liefertermin.</p><div class="erg" style="margin-top:14px" id="frei" aria-live="polite"></div>`;
   },
   hersteller() {
     const e = cfg().eigene;
@@ -160,10 +166,20 @@ const ANSICHT = {
 const quelle = x => { return cfg().eigene[x.herst] ? 'Von dir hinterlegte Tabelle.' : L.HERSTELLER[x.herst] ? 'Quelle: ' + L.HERSTELLER[x.herst].quelle : ''; };
 
 // ---- Auftragsbestätigung aus PDF ----
+function drkPruefung(p) {
+  const d = L.drkAbgleich(p);
+  return `<div class="pos ab"><h2 style="margin-top:0">Drücker</h2><div style="max-width:300px">${feld('abdn', 'Drückergarnituren in der Bestätigung, Stück insgesamt', 'abDrkAnzahl', p.abDrkAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><div class="soll" id="sdrk"></div><div id="drkmehr"></div>${d.zeilen.map((z, i) => `<h3>${esc(SCHLOSS[z.art] || 'Schloss fehlt')}, ${z.menge} Stück</h3><div class="g2"><div>${feld('dm' + i, 'Stückzahl', '', z.ist, `data-drk="${i}" data-k="menge" data-t="zahl" inputmode="numeric"`)}<div class="soll" id="sdm${i}"></div></div><div>${feld('dt' + i, 'Modell', '', z.istModell, `data-drk="${i}" data-k="modell"`)}<div class="soll" id="sdt${i}"></div></div></div>${z.modell && z.text && !z.istModell ? `<div class="modellfrage"><p>Dein Drücker: <b>${esc(z.modell)}</b><br>In der Bestätigung: <b>${esc(z.text)}</b></p><button data-drkmodell="${i}">Ist dasselbe Modell</button></div>` : ''}`).join('')}</div>`;
+}
+// Stückzahlen statt Positionen, denn eine Position kann mehrere Türen enthalten.
+function gelesen(eintraege) {
+  const von = (...arten) => eintraege.filter(e => arten.includes(e.art)), n = l => l.reduce((s, e) => s + (e.menge || 0), 0), ein = (z, e, m) => `${z} ${z === 1 ? e : m}`;
+  const ohne = von('tuer', 'zarge', 'element', 'druecker').filter(e => e.menge == null).length;
+  return `${ein(n(von('tuer', 'element')), 'Tür', 'Türen')}, ${ein(n(von('zarge', 'element')), 'Zarge', 'Zargen')} und ${ein(n(von('druecker')), 'Drückergarnitur', 'Drückergarnituren')} gelesen${ohne ? `. Bei ${ein(ohne, 'Position', 'Positionen')} ist die Stückzahl nicht lesbar` : ''}`;
+}
 function abBericht(p) {
   const a = p.abPdf; if (!a) return '';
   const n = p.pos.filter(x => (x.abf || []).length), t = (l, u) => l.length ? `<p class="st falsch">${u}</p>${l.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}` : '';
-  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${a.lieferschein ? '<p class="st falsch">Das ist ein Lieferschein. Die Ware ist also schon bestellt. Vergleiche sie vor dem Einladen mit dem Aufmaß.</p>' : ''}${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
+  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${esc(a.gelesen || 'gelesen')}</p>${a.lieferschein ? '<p class="st falsch">Das ist ein Lieferschein. Die Ware ist also schon bestellt. Vergleiche sie vor dem Einladen mit dem Aufmaß.</p>' : ''}${(a.wider || []).map(w => `<p class="st falsch">Widerspruch in der Bestätigung: ${esc(w)}</p>`).join('')}${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
 }
 async function abLaden(datei) {
   const id = route().proj, fehler = t => { const b = $('abbericht'); if (b) b.innerHTML = `<p class="st falsch">${t}</p>${S[id].abPdf ? '<p>Unten stehen noch die Werte aus der vorigen Bestätigung.</p>' : ''}`; };
@@ -171,19 +187,22 @@ async function abLaden(datei) {
   let seiten; try { seiten = await window.AB.pdfSeiten(datei); } catch (e) { return fehler(e?.name === 'PasswordException' ? 'Dieses PDF ist mit einem Passwort geschützt.' : 'Dieses PDF lässt sich nicht öffnen. Trage die Werte bitte von Hand ein.'); }
   const p = S[id]; if (!p || p.del) return;
   const soll = p.pos.map(x => ({ id: x.id, raum: x.raum, ...Object.fromEntries(L.abgleich(x, cfg().eigene).felder.map(f => [f.k, f.soll])) }));
-  const r = window.AB.auslesen(seiten, soll, Object.keys(cfg().eigene), cfg().modelle);
+  const r = window.AB.auslesen(seiten, soll, Object.keys(cfg().eigene), cfg().modelle, L.drkSoll(p.pos));
   if (!r.text.trim()) return fehler('Dieses PDF ist nur ein eingescanntes Bild, daraus kann die App keinen Text lesen. Trage die Werte bitte von Hand ein oder bitte den Großhändler um das Original-PDF.');
-  if (!r.eintraege.some(e => e.art !== 'sonst')) return fehler('In diesem PDF habe ich keine Tür- oder Zargenpositionen gefunden. Trage die Werte bitte von Hand ein.');
-  let fehlt = 0;
-  for (const x of p.pos) { const e = r.ergebnis[x.id]; x.ab = e.ab; x.abq = Object.keys(e.ab); x.abz = e.quelle; x.abm = e.modell; x.abf = e.fehlt; if (e.fehlt.length) fehlt++; }
-  p.abAnzahl = p.pos.length - fehlt + r.uebrig.length; p.frei = null;
-  p.abPdf = { name: datei.name, lieferschein: r.lieferschein, anzahl: r.eintraege.length, uebrig: r.uebrig.map(e => e.text), sonst: r.sonst.map(e => e.text) };
+  if (!r.eintraege.some(e => ['tuer', 'zarge', 'element'].includes(e.art))) return fehler('In diesem PDF habe ich keine Tür- oder Zargenpositionen gefunden. Trage die Werte bitte von Hand ein.');
+  for (const x of p.pos) { const e = r.ergebnis[x.id]; x.ab = e.ab; x.abq = Object.keys(e.ab); x.abz = e.quelle; x.abm = e.modell; x.abf = e.fehlt; }
+  const n = (...arten) => { const l = r.eintraege.filter(e => arten.includes(e.art)); return l.some(e => e.menge == null) ? null : l.reduce((s, e) => s + e.menge, 0); };
+  const tueren = n('tuer', 'element'), zargen = n('zarge', 'element');
+  // Weicht die Zahl der Zargen ab, zählt diese, damit die Abweichung sichtbar bleibt.
+  p.abAnzahl = tueren == null || zargen == null ? null : tueren !== L.stueck(p) ? tueren : zargen; p.frei = null;
+  p.abDrk = r.druecker.ab; p.abDrkAnzahl = r.druecker.anzahl; p.drkMehr = null;
+  p.abPdf = { name: datei.name, lieferschein: r.lieferschein, gelesen: gelesen(r.eintraege), wider: window.AB.widersprueche(r.eintraege, p.pos.some(x => x.drk === 'N')), uebrig: [...r.uebrig, ...r.druecker.uebrig].map(e => e.text), sonst: r.sonst.map(e => e.text) };
   sichern(p); if (route().proj === id && route().tab === 'ab') zeigen();
 }
 
 function anfrage(p) {
-  const l = p.pos.filter(x => werte(x).bestellbar);
-  return `Guten Tag,\n\nbitte bieten Sie mir folgende Innentüren mit Zarge an${p.name ? ', Bauvorhaben ' + p.name : ''}:\n\n${l.map(x => { const r = werte(x); return `Pos. ${p.pos.indexOf(x) + 1}: ${x.menge} Stück, ${x.raum || 'ohne Raumangabe'}\n${beschreibung(x, r)}\nWandöffnung gemessen: ${r.B} × ${r.H} mm, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm`; }).join('\n\n') || '(noch keine fertige Position)'}\n\nBitte nennen Sie die Preise je Stück netto, getrennt nach Tür und Zarge, und die Lieferzeit.\n\nMit freundlichen Grüßen\n${cfg().firma}`;
+  const l = p.pos.filter(x => werte(x).bestellbar), d = L.drkSoll(l);
+  return `Guten Tag,\n\nbitte bieten Sie mir folgende Innentüren mit Zarge an${p.name ? ', Bauvorhaben ' + p.name : ''}:\n\n${l.map(x => { const r = werte(x); return `Pos. ${p.pos.indexOf(x) + 1}: ${x.menge} Stück, ${x.raum || 'ohne Raumangabe'}\n${beschreibung(x, r)}\nWandöffnung gemessen: ${r.B} × ${r.H} mm, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm`; }).join('\n\n') || '(noch keine fertige Position)'}${d.length ? '\n\nDrücker insgesamt:\n' + d.map(z => `${z.menge} Stück ${drkText({ drkModell: z.modell, schloss: z.art })}`).join('\n') : ''}\n\nBitte nennen Sie die Preise je Stück netto, getrennt nach Tür${d.length ? ', Zarge und Drücker' : ' und Zarge'}, und die Lieferzeit.\n\nMit freundlichen Grüßen\n${cfg().firma}`;
 }
 const mailto = (p, h) => `mailto:${encodeURIComponent(h.mail).replace('%40', '@')}?subject=${encodeURIComponent('Anfrage Innentüren ' + (p.name || ''))}&body=${encodeURIComponent(anfrage(p))}`;
 function angebot(p, q) {
@@ -207,13 +226,20 @@ function auffrischen() {
   }
   if (tab === 'ab') {
     let falsch = 0, offen = 0;
-    const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : k === 'band' ? BAND[v] : v;
+    const text = (k, v) => k === 'din' ? DIN[v] : k === 'falz' ? FALZ[v] : k === 'band' ? BAND[v] : k === 'schloss' ? SCHLOSS[v] : v;
     p.pos.forEach(x => { const pdf = x.abq || []; L.abgleich(x, cfg().eigene).felder.forEach(f => {
       const el = $('s' + f.k + x.id); el.className = 'soll ' + (f.status === 'ohneSoll' ? 'offen' : f.status);
       el.textContent = f.status === 'ok' ? (pdf.includes(f.k) ? 'Stimmt überein, aus PDF' : 'Stimmt überein') : f.status === 'falsch' ? `Falsch, laut Aufmaß: ${text(f.k, f.soll)}` : f.status === 'ohneSoll' ? 'Fehlt im Aufmaß' : x.abz ? 'Nicht sicher gelesen, bitte nachsehen' : 'Noch eintragen';
       if (f.status === 'falsch') falsch++; else if (f.status !== 'ok') offen++; }); });
-    const n = p.abAnzahl, st = $('abnst'); st.textContent = n == null ? 'Noch eintragen' : n === p.pos.length ? 'Stimmt überein' : `Falsch, im Aufmaß sind es ${p.pos.length}`; st.className = 'klein ' + (n == null ? 'offen' : n === p.pos.length ? 'ok' : 'falsch');
-    if (n == null) offen++; else if (n !== p.pos.length) falsch++;
+    const n = p.abAnzahl, soll = L.stueck(p), st = $('abnst'); st.textContent = n == null ? 'Noch eintragen' : n === soll ? 'Stimmt überein' : `Falsch, im Aufmaß sind es ${soll}`; st.className = 'klein ' + (n == null ? 'offen' : n === soll ? 'ok' : 'falsch');
+    if (n == null) offen++; else if (n !== soll) falsch++;
+    const d = L.drkAbgleich(p), zeige = (id, status, t) => { const el = $(id); el.className = 'soll ' + (status === 'ohneSoll' ? 'offen' : status); el.textContent = t; if (status === 'falsch') falsch++; else if (status !== 'ok') offen++; };
+    zeige('sdrk', d.status, d.status === 'offen' ? (d.soll ? 'Noch eintragen' : 'Noch eintragen, 0 wenn keine dabei sind') : d.mehr === 0 ? 'Stimmt überein' : d.status === 'ok' ? `${d.mehr} mehr als im Aufmaß, von dir bestätigt` : `Falsch, laut Aufmaß: ${d.soll}`);
+    $('drkmehr').innerHTML = d.status === 'falsch' && d.mehr > 0 ? `<button data-a="drkmehr" style="margin-top:8px">${d.mehr} mehr ${d.mehr === 1 ? 'ist' : 'sind'} so gewollt</button>` : '';
+    d.zeilen.forEach((z, i) => {
+      zeige('sdm' + i, z.status, z.status === 'offen' ? (p.abPdf ? 'Nicht sicher gelesen, bitte nachsehen' : 'Noch eintragen') : z.status === 'falsch' ? `Falsch, laut Aufmaß: ${z.menge}` : z.ist > z.menge ? `${z.ist - z.menge} mehr als im Aufmaß` : 'Stimmt überein');
+      zeige('sdt' + i, z.modellStatus, { ok: 'Stimmt überein', falsch: `Falsch, laut Aufmaß: ${z.modell}`, offen: z.text ? 'Bitte bestätigen' : 'Noch eintragen', ohneSoll: 'Fehlt im Aufmaß' }[z.modellStatus]);
+    });
     const geht = L.freigabeMoeglich(p, cfg().eigene), frei = geht && p.frei && p.frei.sig === L.signatur(p, cfg().eigene);
     $('frei').innerHTML = frei ? `<p class="z ok">Freigegeben</p><p>Am ${datum(p.frei.am)}. Ändert sich das Aufmaß oder die Bestätigung, erlischt die Freigabe.</p>` : `<p class="z ${falsch ? 'falsch' : geht ? 'ok' : 'offen'}">${falsch ? falsch + (falsch === 1 ? ' Abweichung' : ' Abweichungen') : geht ? 'Alles stimmt überein' : offen + (offen === 1 ? ' Angabe offen' : ' Angaben offen')}</p>${falsch ? '<p>Lass die Auftragsbestätigung vom Großhändler korrigieren, bevor du freigibst.</p>' : ''}<button class="voll" data-a="frei" ${geht ? '' : 'disabled'}>Bestellung freigeben</button>`;
   }
@@ -242,6 +268,7 @@ const falsch = el => { const v = lesen(el), a = el.id[0]; return el.value.trim()
 app.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.cfg) { cfg()[el.dataset.cfg] = el.value; return sichern(cfg()); }
+  if (el.dataset.drk) { const p = P(), z = L.drkSoll(p.pos)[el.dataset.drk]; ((p.abDrk ||= {})[z.k] ||= { text: '' })[el.dataset.k] = lesen(el); el.removeAttribute('aria-invalid'); sichern(p); return auffrischen(); }
   if (!el.dataset.f) return;
   const p = P(), weg = el.dataset.f.split('.'); let o = p;
   if (weg[0] === 'pos') { o = posVon(weg[1]); weg.splice(0, 2); }
@@ -249,6 +276,7 @@ app.addEventListener('input', e => {
   while (weg.length > 1) o = o[weg.shift()];
   o[weg[0]] = lesen(el);
   if (weg[0] === 'bodenArt') { o.boden = el.value === 'F' ? 0 : null; $('boden').value = ''; $('bodenfeld').hidden = el.value === 'F'; }
+  if (weg[0] === 'drk') $('drkfeld').hidden = el.value !== 'J';
   el.removeAttribute('aria-invalid'); sichern(p); auffrischen();
 });
 app.addEventListener('focusout', e => { const el = e.target; if (!el.dataset?.t) return;
@@ -270,14 +298,15 @@ const AKTION = {
   projekt() { const p = neuProj(); sichern(p); location.hash = p.id + '-auf'; },
   beispiel() {
     const p = Object.assign(neuProj(), { name: 'Beispiel Musterweg 4', kunde: 'Familie Muster', aufschlag: 25 });
-    p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', band: '2', herst: 'WESTAG', modell: 'CPL weiß', ekT: 145, ekZ: 118, mont: 95 },
-      { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', band: '2', herst: 'PRÜM', modell: 'CPL weiß', ekT: 145, ekZ: 109, mont: 95 },
-      { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', band: '2', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), ...x }));
+    p.pos = [{ raum: 'Bad', b: [886, 885, 888], h: [2006, 2007], w: [127, 129, 128], boden: 0, din: 'L', band: '2', herst: 'WESTAG', modell: 'CPL weiß', schloss: 'WC', ekD: 24, ekT: 145, ekZ: 118, mont: 95 },
+      { raum: 'Schlafzimmer', b: [889, 887, 886], h: [2128, 2129], w: [103, 104, 103], boden: 120, din: 'R', band: '2', herst: 'PRÜM', modell: 'CPL weiß', ekD: 18, ekT: 145, ekZ: 109, mont: 95 },
+      { raum: 'Abstellraum', b: [702, 700, 704], h: [2008, 2007], w: [118, 117, 119], boden: 0, din: 'L', band: '2', herst: 'GARANT', modell: 'CPL weiß' }].map(x => ({ ...neuPos(), schloss: 'BB', drk: 'J', drkModell: 'L-Form Edelstahl matt', ...x }));
     sichern(p); location.hash = p.id + '-auf';
   },
-  tuer() { const p = P(), x = neuPos(p.pos.at(-1)); p.pos.push(x); sichern(p); location.hash = `${p.id}-tuer-${x.id}`; },
+  tuer() { const p = P(), x = neuPos(p.pos.at(-1)); x.schloss = schlossVor(p.pos); p.pos.push(x); sichern(p); location.hash = `${p.id}-tuer-${x.id}`; },
   tuerweg() { fragen('Diese Tür mit allen Maßen löschen?', () => { const p = P(); p.pos = p.pos.filter(x => x.id !== route().pos); sichern(p); location.hash = p.id + '-auf'; }); },
   projektweg() { fragen('Dieses Projekt mit allen Türen löschen?', () => { const p = P(); p.del = true; sichern(p); location.hash = 'start'; }); },
+  drkmehr() { const p = P(); p.drkMehr = L.drkAbgleich(p).mehr; sichern(p); auffrischen(); },
   frei() { const p = P(); if (!L.freigabeMoeglich(p, cfg().eigene)) return; p.frei = { am: Date.now(), sig: L.signatur(p, cfg().eigene) }; sichern(p); auffrischen(); },
   async senden() {
     const f = austauschDatei();
@@ -313,6 +342,12 @@ app.addEventListener('click', async e => {
   if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
+  if (b.dataset.drkmodell) {
+    const p = P(), z = L.drkAbgleich(p).zeilen[b.dataset.drkmodell], k = 'drücker ' + z.modell.toLowerCase(), m = cfg().modelle ||= {};
+    m[k] = [...new Set([...(m[k] || []), z.text])]; sichern(cfg());
+    for (const y of L.drkAbgleich(p).zeilen) if (y.text === z.text && y.modell.toLowerCase() === z.modell.toLowerCase() && !y.istModell) p.abDrk[y.k].modell = y.modell;
+    sichern(p); const oben = scrollY; zeigen(); scrollTo(0, oben); return;
+  }
   if (b.dataset.modell) { // einmal bestätigt, gilt der Wortlaut auch für die übrigen Türen und künftige Bestätigungen
     const p = P(), x = posVon(b.dataset.modell), k = x.modell.toLowerCase(), m = cfg().modelle ||= {};
     m[k] = [...new Set([...(m[k] || []), x.abm])]; sichern(cfg());

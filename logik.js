@@ -21,6 +21,7 @@ const HERSTELLER = {
     tab: reihe([80,100,120,140,160,180,200,220,240,265,280,300,330,350,370,390,410,430,450,470,490,500], 5, 15) }
 };
 // SIMONSWERK VARIANT. V 3400 WF ist das Zargenteil, V 0026 WF das Flügelteil (nur gefälzt, Zargenteil z. B. V 4400 WF).
+const SCHLOESSER = { BB: 'Buntbart (BB)', WC: 'WC', PZ: 'Profilzylinder (PZ)' };
 const BAENDER = { 2: 'zweiteilig V 3400 WF', 3: 'dreiteilig V 0026 WF' };
 const BRM_B = [625,750,875,1000,1125,1250], BRM_H = [2000,2125,2250];
 const GRENZEN = { b: [400,3000], h: [1500,3500], w: [40,700] };
@@ -71,6 +72,8 @@ function auswerten(p, eigene = {}) {
   if (!p.din) r.fehlt.push('Drehrichtung');
   if (!p.herst) r.fehlt.push('Hersteller');
   if (!BAENDER[p.band]) r.fehlt.push('Bänder');
+  if (!SCHLOESSER[p.schloss]) r.fehlt.push('Schloss');
+  if (p.drk !== 'J' && p.drk !== 'N') r.fehlt.push('Drücker');
   if (r.fehlt.length) return r;
 
   const B = Math.min(...p.b), H = Math.min(...p.h) - p.boden, wMin = Math.min(...p.w), wMax = Math.max(...p.w);
@@ -120,8 +123,8 @@ function auswerten(p, eigene = {}) {
 const cent = v => Math.round((v + Number.EPSILON) * 100) / 100;
 function preis(proj) {
   const zeilen = proj.pos.map(p => {
-    const voll = p.ekT != null && p.ekZ != null && p.mont != null;
-    const ek = (p.ekT || 0) + (p.ekZ || 0), vk = cent(ek * (1 + (proj.aufschlag || 0) / 100) + (p.mont || 0));
+    const voll = p.ekT != null && p.ekZ != null && p.mont != null && (p.drk !== 'J' || p.ekD != null);
+    const ek = (p.ekT || 0) + (p.ekZ || 0) + (p.drk === 'J' ? p.ekD || 0 : 0), vk = cent(ek * (1 + (proj.aufschlag || 0) / 100) + (p.mont || 0));
     return { id: p.id, voll, ek, vk, summe: cent(vk * p.menge), ekSumme: cent(ek * p.menge) };
   });
   const netto = cent(zeilen.reduce((s, z) => s + z.summe, 0)), ek = cent(zeilen.reduce((s, z) => s + z.ekSumme, 0));
@@ -133,16 +136,38 @@ const gleich = (a, b) => String(a).trim().toLowerCase().replace(/\s+/g, ' ') ===
 // Soll wird immer frisch aus dem Aufmaß berechnet, nie aus der Anfrage.
 function abgleich(p, eigene) {
   const r = auswerten(p, eigene), a = p.ab || {};
-  const soll = { menge: p.menge, herst: p.herst, modell: p.modell || '', br: r.tuer?.br, ho: r.tuer?.ho, din: p.din, falz: p.falz, band: p.band, ws: r.zarge?.nenn };
+  const soll = { menge: p.menge, herst: p.herst, modell: p.modell || '', br: r.tuer?.br, ho: r.tuer?.ho, din: p.din, falz: p.falz, band: p.band, ws: r.zarge?.nenn, schloss: p.schloss };
   const felder = Object.keys(soll).map(k => {
     const ist = a[k], leer = ist == null || ist === '';
     return { k, soll: soll[k], ist, status: soll[k] == null || soll[k] === '' ? 'ohneSoll' : leer ? 'offen' : gleich(ist, soll[k]) ? 'ok' : 'falsch' };
   });
   return { felder, ok: r.bestellbar && felder.every(f => f.status === 'ok') };
 }
-const signatur = (proj, eigene) => JSON.stringify([proj.abAnzahl, proj.pos.map(p => [p.id, abgleich(p, eigene).felder.map(f => [f.soll, f.ist])])]);
+const signatur = (proj, eigene) => JSON.stringify([proj.abAnzahl, proj.abDrkAnzahl, proj.drkMehr, drkAbgleich(proj).zeilen.map(z => [z.k, z.menge, z.ist, z.istModell]), proj.pos.map(p => [p.id, abgleich(p, eigene).felder.map(f => [f.soll, f.ist])])]);
+// Drückergarnituren stehen in der Bestätigung als eigene Positionen über alle Türen hinweg,
+// deshalb werden sie je Ausführung und Modell für das ganze Projekt verglichen.
+const drkSchluessel = p => p.schloss + '|' + (p.drkModell || '').trim().toLowerCase();
+function drkSoll(pos) {
+  const l = [];
+  for (const p of pos) if (p.drk === 'J') {
+    const k = drkSchluessel(p), z = l.find(x => x.k === k);
+    if (z) z.menge += p.menge; else l.push({ k, art: p.schloss, modell: (p.drkModell || '').trim(), menge: p.menge });
+  }
+  return l;
+}
+function drkAbgleich(proj) {
+  const zeilen = drkSoll(proj.pos).map(z => {
+    const a = proj.abDrk?.[z.k] || {};
+    return { ...z, ist: a.menge, istModell: a.modell, text: a.text, status: a.menge == null ? 'offen' : a.menge < z.menge ? 'falsch' : 'ok',
+      modellStatus: !z.modell ? 'ohneSoll' : !a.modell ? 'offen' : gleich(a.modell, z.modell) ? 'ok' : 'falsch' };
+  });
+  const soll = zeilen.reduce((s, z) => s + z.menge, 0), ist = proj.abDrkAnzahl ?? null, mehr = ist == null ? 0 : ist - soll;
+  const status = ist == null ? 'offen' : mehr === 0 || (mehr > 0 && proj.drkMehr === mehr) ? 'ok' : 'falsch';
+  return { zeilen, soll, ist, mehr, status, ok: status === 'ok' && zeilen.every(z => z.status === 'ok' && z.modellStatus === 'ok') };
+}
+const stueck = proj => proj.pos.reduce((s, p) => s + p.menge, 0);
 function freigabeMoeglich(proj, eigene) {
-  return proj.pos.length > 0 && proj.abAnzahl === proj.pos.length && proj.pos.every(p => abgleich(p, eigene).ok);
+  return proj.pos.length > 0 && proj.abAnzahl === stueck(proj) && proj.pos.every(p => abgleich(p, eigene).ok) && drkAbgleich(proj).ok;
 }
 
 // Je Zeile "125 121 141" (von, bis) oder "125 -5 +15" (Verstellbereich)
@@ -164,6 +189,6 @@ function umziehen(d) {
   if (d?.eigene?.[alt]) { d.eigene[neu] ||= d.eigene[alt]; delete d.eigene[alt]; }
   return d;
 }
-const api = { umziehen, bodenArt, bodenOk, HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
+const api = { umziehen, bodenArt, bodenOk, HERSTELLER, BAENDER, SCHLOESSER, mm, gueltig, zargen, auswerten, preis, abgleich, drkSoll, drkAbgleich, stueck, signatur, freigabeMoeglich, tabelleLesen };
 if (typeof module !== 'undefined') module.exports = api; else window.Logik = api;
 }

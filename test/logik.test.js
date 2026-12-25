@@ -1,5 +1,5 @@
 const L=require('../logik.js'),A=require('assert');
-const P=(o={})=>({id:'a',b:[887,885,890],h:[2006,2007],w:[121,123,122],boden:0,din:'L',falz:'G',band:'2',herst:'WESTAG',menge:1,modell:'CPL weiß',...o});
+const P=(o={})=>({id:'a',b:[887,885,890],h:[2006,2007],w:[121,123,122],boden:0,din:'L',falz:'G',band:'2',herst:'WESTAG',menge:1,modell:'CPL weiß',schloss:'BB',drk:'N',...o});
 let r=L.auswerten(P());A.deepEqual([r.tuer.br,r.tuer.ho,r.zarge.nenn,r.stufe],[860,1985,125,'pruefen']);
 r=L.auswerten(P({w:[126,128,127]}));A.equal(r.stufe,'ok');
 r=L.auswerten(P({falz:'S',w:[130,130,130]}));A.deepEqual([r.tuer.br,r.tuer.ho],[834,1972]);
@@ -11,8 +11,8 @@ r=L.auswerten(P({b:[950,950,950]}));A.equal(r.tuer,null);A.equal(r.bestellbar,fa
 A.equal(L.auswerten(P({b:[950,950,950],sbr:925,sho:1985})).bestellbar,true);
 A.ok(L.auswerten(P({b:[885,null,885]})).fehlt.length);
 for(const[a,b]of[['0,885',885],['0.885 m',885],['88,5 cm',885],['885',885],['2.005',2005],['x',null],['',null]])A.equal(L.mm(a),b);
-const j={aufschlag:30,mwst:19,abAnzahl:1,pos:[P({ekT:100,ekZ:80,mont:120,menge:2})]};let q=L.preis(j);A.deepEqual([q.netto,q.mwst,q.brutto],[708,134.52,842.52]);
-A.equal(L.freigabeMoeglich(j),false);j.pos[0].ab={menge:2,herst:'WESTAG',modell:'cpl weiß',br:860,ho:1985,din:'L',falz:'G',band:'2',ws:125};A.equal(L.freigabeMoeglich(j),true);
+const j={aufschlag:30,mwst:19,abAnzahl:2,abDrkAnzahl:0,pos:[P({ekT:100,ekZ:80,mont:120,menge:2})]};let q=L.preis(j);A.deepEqual([q.netto,q.mwst,q.brutto],[708,134.52,842.52]);
+A.equal(L.freigabeMoeglich(j),false);j.pos[0].ab={menge:2,herst:'WESTAG',modell:'cpl weiß',br:860,ho:1985,din:'L',falz:'G',band:'2',ws:125,schloss:'BB'};A.equal(L.freigabeMoeglich(j),true);
 j.pos[0].ab.din='R';A.equal(L.freigabeMoeglich(j),false);
 A.deepEqual(L.tabelleLesen('100 -5 +15\n120 115 135\n80 −0/+20\nx').tab,[[100,95,115],[120,115,135],[80,80,100]]);A.deepEqual(L.tabelleLesen('x').fehler,[1]);
 // Astra und Aventüra: −5/+15, Lücke zwischen 255 und 265 mm
@@ -36,8 +36,22 @@ A.equal(L.auswerten(P({ boden: null })).stufe, 'offen');
 A.equal(L.auswerten(P({ boden: null, bodenArt: 'N' })).fehlt[0], 'Dicke von Estrich und Belag');
 A.equal(L.auswerten(P({ h: [2010, 2010], boden: 0, bodenArt: 'F' })).tuer.ho, 1985);
 // Umbenennung: alte Daten samt Freigabe bleiben gültig
-{ const p = P({ herst: 'JELD-WEN VZ-6', w: [127, 127, 127], ab: { menge: 1, herst: 'JELD-WEN VZ-6', modell: 'CPL weiß', br: 860, ho: 1985, din: 'L', falz: 'G', band: '2', ws: 125 } });
-  const alt = { abAnzahl: 1, pos: [p] }; const neu = L.umziehen(JSON.parse(JSON.stringify(alt))); A.equal(L.auswerten(neu.pos[0]).zarge.nenn, 125); A.equal(L.freigabeMoeglich(neu), true);
+{ const p = P({ herst: 'JELD-WEN VZ-6', w: [127, 127, 127], ab: { menge: 1, herst: 'JELD-WEN VZ-6', modell: 'CPL weiß', br: 860, ho: 1985, din: 'L', falz: 'G', band: '2', ws: 125, schloss: 'BB' } });
+  const alt = { abAnzahl: 1, abDrkAnzahl: 0, pos: [p] }; const neu = L.umziehen(JSON.parse(JSON.stringify(alt))); A.equal(L.auswerten(neu.pos[0]).zarge.nenn, 125); A.equal(L.freigabeMoeglich(neu), true);
   neu.frei = { sig: L.signatur(neu).replaceAll('JELD-WEN', 'JELD-WEN VZ-6') }; L.umziehen(neu); A.equal(neu.frei.sig, L.signatur(neu));
   A.deepEqual(L.umziehen({ eigene: { 'JELD-WEN VZ-6': { tab: [[1, 1, 1]] } } }).eigene, { 'JELD-WEN': { tab: [[1, 1, 1]] } }); L.umziehen(null); }
 console.log('ok');
+{ // Drücker: je Ausführung und Modell über alle Türen, Mehrmengen nur mit ausdrücklicher Bestätigung
+  const d = (o = {}) => P({ w: [127, 127, 127], drk: 'J', drkModell: 'L-Form matt', ab: { menge: 1, herst: 'WESTAG', modell: 'CPL weiß', br: 860, ho: 1985, din: 'L', falz: 'G', band: '2', ws: 125, schloss: o.schloss || 'BB' }, ...o });
+  A.ok(L.auswerten(P({ schloss: '' })).fehlt.includes('Schloss')); A.ok(L.auswerten(P({ drk: '' })).fehlt.includes('Drücker'));
+  const x = { abAnzahl: 3, abDrkAnzahl: 3, pos: [d(), d({ id: 'b' }), d({ id: 'c', schloss: 'WC' })] };
+  A.deepEqual(L.drkSoll(x.pos).map(z => [z.k, z.menge]), [['BB|l-form matt', 2], ['WC|l-form matt', 1]]);
+  A.equal(L.freigabeMoeglich(x), false);
+  x.abDrk = { 'BB|l-form matt': { menge: 2, modell: 'L-Form matt' }, 'WC|l-form matt': { menge: 1, modell: 'L-Form matt' } }; A.equal(L.freigabeMoeglich(x), true);
+  x.abDrkAnzahl = 4; A.equal(L.freigabeMoeglich(x), false); x.drkMehr = 1; A.equal(L.freigabeMoeglich(x), true); x.abDrkAnzahl = 2; A.equal(L.freigabeMoeglich(x), false);
+  x.abDrkAnzahl = 4; x.abDrk['BB|l-form matt'].menge = 1; A.equal(L.freigabeMoeglich(x), false); x.abDrk['BB|l-form matt'].menge = 2;
+  x.pos[0].ab.schloss = 'PZ'; A.equal(L.freigabeMoeglich(x), false);
+  const q = L.preis({ aufschlag: 0, mwst: 0, pos: [d({ ekT: 100, ekZ: 50, mont: 10 })] }); A.equal(q.voll, false);
+  A.equal(L.preis({ aufschlag: 10, mwst: 0, pos: [d({ ekT: 100, ekZ: 50, ekD: 20, mont: 10 })] }).netto, 197);
+}
+console.log('drücker ok');
