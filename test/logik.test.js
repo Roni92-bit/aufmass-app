@@ -30,4 +30,9 @@ A.ok(L.auswerten(P({ band: '' })).fehlt.includes('Bänder'));
 A.equal(L.auswerten(P({ band: '3', w: [127, 127, 127] })).stufe, 'ok');
 A.equal(L.auswerten(P({ band: '3', falz: 'S', w: [127, 127, 127] })).stufe, 'pruefen');
 j.pos[0].ab.din = 'L'; A.equal(L.freigabeMoeglich(j), true); j.pos[0].ab.band = '3'; A.equal(L.freigabeMoeglich(j), false);
+// Fußboden: Höhe statt Aufbau eingetragen
+{ const v = L.auswerten(P({ h: [2010, 2010], boden: 2010 })); A.equal(v.stufe, 'offen'); A.ok(/2010 mm/.test(v.fehlt[0])); }
+A.equal(L.auswerten(P({ boden: null })).stufe, 'offen');
+A.equal(L.auswerten(P({ boden: null, bodenArt: 'N' })).fehlt[0], 'Dicke von Estrich und Belag');
+A.equal(L.auswerten(P({ h: [2010, 2010], boden: 0, bodenArt: 'F' })).tuer.ho, 1985);
 console.log('ok');

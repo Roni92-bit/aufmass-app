@@ -64,7 +64,7 @@ const cfg = () => { const c = S.einstellungen ||= { id: 'einstellungen', updated
 const gewaehlt = p => cfg().haendler.filter(h => (p.haendlerIds || []).includes(h.id));
 const mailOk = m => /^[^\s@<>,;?&]+@[^\s@<>,;?&]+\.[^\s@<>,;?&]+$/.test(m);
 const projekte = () => Object.values(S).filter(p => p.pos && !p.del).sort((a, b) => b.updated - a.updated);
-const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], boden: null, din: '', falz: v?.falz || 'G', band: v?.band || '', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
+const neuPos = v => ({ id: neuId(), raum: '', b: [null, null, null], h: [null, null], w: [null, null, null], bodenArt: v ? L.bodenArt(v) : '', boden: v && L.bodenArt(v) === 'F' ? 0 : null, din: '', falz: v?.falz || 'G', band: v?.band || '', herst: v?.herst || '', modell: v?.modell || '', menge: 1, ekT: null, ekZ: null, mont: v?.mont ?? null, sbr: null, sho: null, sws: null, ab: {} });
 const neuProj = () => ({ id: 'p' + neuId(), updated: 0, name: '', kunde: '', adresse: '', haendlerIds: [], aufschlag: 25, mwst: 19, frei: null, abAnzahl: null, pos: [] });
 const werte = p => L.auswerten(p, cfg().eigene);
 function route() { const [proj, tab, pos] = location.hash.slice(1).split('-'); return { proj, tab, pos }; }
@@ -116,7 +116,8 @@ const ANSICHT = {
     const f = 'pos.' + x.id + '.', eig = Object.keys(cfg().eigene), i = p.pos.indexOf(x);
     return `<p><a href="#${p.id}-auf" style="color:var(--blau)">${esc(p.name || 'Projekt')}</a></p><h1>Tür ${i + 1}</h1><div class="zwei"><div><div id="bild">${oeffnung(x)}</div>
     <fieldset class="block"><legend>Breite der Öffnung</legend><div class="g3">${['unten', 'Mitte', 'oben'].map((n, k) => mass('b' + k, n, f + 'b.' + k, x.b[k])).join('')}</div></fieldset>
-    <fieldset class="block"><legend>Höhe der Öffnung</legend><div class="g3">${['links', 'rechts'].map((n, k) => mass('h' + k, n, f + 'h.' + k, x.h[k])).join('')}${feld('boden', 'Boden fehlt noch', f + 'boden', x.boden, 'class="mass" data-t="zahl" inputmode="numeric" autocomplete="off"')}</div><p class="klein soft" style="margin-top:6px">Trage bei „Boden fehlt noch“ ein, wie viele Millimeter Estrich und Belag noch kommen. Bei fertigem Boden 0.</p></fieldset>
+    <fieldset class="block"><legend>Höhe der Öffnung</legend><div class="g3">${['links', 'rechts'].map((n, k) => mass('h' + k, n, f + 'h.' + k, x.h[k])).join('')}</div></fieldset>
+    <fieldset class="block"><legend>Fußboden</legend>${wahl('Fußboden', f + 'bodenArt', L.bodenArt(x), [['F', 'Ist fertig'], ['N', 'Kommt noch']])}<div id="bodenfeld" style="margin-top:12px" ${L.bodenArt(x) === 'N' ? '' : 'hidden'}>${feld('boden', 'Dicke von Estrich und Belag in mm, zum Beispiel 120', f + 'boden', x.boden, 'class="mass" data-t="zahl" inputmode="numeric" autocomplete="off"')}<p class="klein soft" style="margin-top:6px">Nicht die Türhöhe. Die App zieht diese Dicke von der gemessenen Höhe ab.</p></div><p class="st falsch" id="bodenfehler" role="alert"></p></fieldset>
     <fieldset class="block"><legend>Wandstärke mit Putz und Fliesen</legend><div class="g3">${['unten', 'Mitte', 'oben'].map((n, k) => mass('w' + k, n, f + 'w.' + k, x.w[k])).join('')}</div></fieldset></div>
     <div class="kleb"><div class="erg" id="erg" aria-live="polite">${ergebnis(x)}</div>
     <fieldset class="block"><legend>Drehrichtung</legend><p class="klein soft">Stell dich auf die Seite, zu der die Tür aufgeht. Sitzen die Bänder links, ist es DIN links.</p>${wahl('Drehrichtung', f + 'din', x.din, [['L', 'DIN links', tuerBild('L')], ['R', 'DIN rechts', tuerBild('R')]])}</fieldset>
@@ -169,7 +170,8 @@ function angebot(p, q) {
 // Aktualisiert nur Ausgaben, nie das Feld, in dem gerade getippt wird.
 function auffrischen() {
   const { tab, pos } = route(), p = P(); if (!p) return;
-  if (tab === 'tuer') { const x = posVon(pos); if (!x) return; $('bild').innerHTML = oeffnung(x); $('erg').innerHTML = ergebnis(x); $('quelle').textContent = quelle(x); aktiv(); }
+  if (tab === 'tuer') { const x = posVon(pos); if (!x) return; $('bild').innerHTML = oeffnung(x); $('erg').innerHTML = ergebnis(x); $('quelle').textContent = quelle(x); aktiv();
+    $('bodenfehler').textContent = x.boden == null || L.bodenOk(x.boden) ? '' : `${x.boden} mm kann nicht stimmen. Hier gehört nur die Dicke von Estrich und Belag hin. Ist der Boden schon fertig, tippe auf „Ist fertig“.`; }
   if (tab === 'anf') { $('anftext').value = anfrage(p); const fertig = p.pos.some(x => werte(x).bestellbar), wahl = gewaehlt(p);
     app.querySelectorAll('[data-mail]').forEach(a => { const h = wahl.find(x => x.id === a.dataset.mail); a.hidden = !h || !fertig; if (h) a.href = mailto(p, h); }); }
   if (tab === 'ang') {
@@ -211,7 +213,7 @@ function lesen(el) {
   if (!isFinite(z) || z < 0) return t === 'dez' ? 0 : t === 'menge' ? 1 : null;
   return t === 'menge' ? Math.max(1, Math.round(z)) : z;
 }
-const falsch = el => { const v = lesen(el), a = el.id[0]; return el.value.trim() !== '' && el.dataset.t && (v == null || (/^[bhw]\d$/.test(el.id) && !L.gueltig(a, v)) || ((el.dataset.t === 'dez' || el.dataset.t === 'menge') && !/^[\d.,]+$/.test(el.value.trim()))); };
+const falsch = el => { const v = lesen(el), a = el.id[0]; return el.value.trim() !== '' && el.dataset.t && (v == null || (/^[bhw]\d$/.test(el.id) && !L.gueltig(a, v)) || (el.id === 'boden' && !L.bodenOk(v)) || ((el.dataset.t === 'dez' || el.dataset.t === 'menge') && !/^[\d.,]+$/.test(el.value.trim()))); };
 app.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.cfg) { cfg()[el.dataset.cfg] = el.value; return sichern(cfg()); }
@@ -220,7 +222,9 @@ app.addEventListener('input', e => {
   if (weg[0] === 'pos') { o = posVon(weg[1]); weg.splice(0, 2); }
   if (weg[0] === 'ab') o.ab ||= {};
   while (weg.length > 1) o = o[weg.shift()];
-  o[weg[0]] = lesen(el); el.removeAttribute('aria-invalid'); sichern(p); auffrischen();
+  o[weg[0]] = lesen(el);
+  if (weg[0] === 'bodenArt') { o.boden = el.value === 'F' ? 0 : null; $('boden').value = ''; $('bodenfeld').hidden = el.value === 'F'; }
+  el.removeAttribute('aria-invalid'); sichern(p); auffrischen();
 });
 app.addEventListener('focusout', e => { const el = e.target; if (!el.dataset?.t) return;
   if (falsch(el)) el.setAttribute('aria-invalid', 'true'); else if (el.dataset.t === 'mm' && el.value.trim()) el.value = lesen(el); });
@@ -228,7 +232,7 @@ const FOLGE = ['b0', 'b1', 'b2', 'h0', 'h1', 'boden', 'w0', 'w1', 'w2'];
 let ziel = 'b0';
 function aktiv() { app.querySelectorAll('.oeff g').forEach(g => g.classList.toggle('an', g.dataset.ziel === document.activeElement?.id)); }
 app.addEventListener('focusin', e => { if (FOLGE.includes(e.target.id)) { ziel = e.target.id; e.target.select(); } if (route().tab === 'tuer') aktiv(); });
-function weiter(id) { const n = FOLGE[FOLGE.indexOf(id) + 1]; if (n) $(n).focus(); else $(id).blur(); }
+function weiter(id) { let n = FOLGE[FOLGE.indexOf(id) + 1]; if (n === 'boden' && $('bodenfeld').hidden) n = 'w0'; if (n) $(n).focus(); else $(id).blur(); }
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && FOLGE.includes(e.target.id)) { e.preventDefault(); if (!falsch(e.target)) weiter(e.target.id); } });
 
 // ---- Aktionen ----

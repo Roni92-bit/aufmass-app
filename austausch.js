@@ -14,7 +14,7 @@ function position(x) {
   for (const k of ['menge', 'br', 'ho', 'ws']) if (zahl(a[k]) !== null) ab[k] = a[k];
   for (const k of ['herst', 'modell']) if (text(a[k])) ab[k] = a[k];
   for (const [k, l] of [['din', ['L', 'R']], ['falz', ['G', 'S']], ['band', ['2', '3']]]) if (aus(a[k], l)) ab[k] = a[k];
-  return { id: x.id, raum: text(x.raum), b: liste(x.b, 3), h: liste(x.h, 2), w: liste(x.w, 3), boden: zahl(x.boden), din: aus(x.din, ['L', 'R']), falz: aus(x.falz, ['G', 'S']) || 'G', band: aus(x.band, ['2', '3']),
+  return { id: x.id, raum: text(x.raum), b: liste(x.b, 3), h: liste(x.h, 2), w: liste(x.w, 3), bodenArt: aus(x.bodenArt, ['F', 'N']), boden: zahl(x.boden), din: aus(x.din, ['L', 'R']), falz: aus(x.falz, ['G', 'S']) || 'G', band: aus(x.band, ['2', '3']),
     herst: text(x.herst), modell: text(x.modell), menge: Math.max(1, zahl(x.menge) || 1), ekT: zahl(x.ekT), ekZ: zahl(x.ekZ), mont: zahl(x.mont), sbr: zahl(x.sbr), sho: zahl(x.sho), sws: zahl(x.sws), ab };
 }
 // Nur bekannte Felder mit passendem Typ übernehmen, die Datei kommt von außen.

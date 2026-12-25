@@ -53,15 +53,21 @@ function zargen(name, falz, min, max, eigene = {}) {
     .sort((a, b) => b.reserve - a.reserve || a.nenn - b.nenn);
 }
 
+// Aufbau, der bis zum fertigen Fußboden noch fehlt. Mehr als 300 mm ist fast sicher ein Eingabefehler.
+const bodenArt = p => p.bodenArt || (p.boden === 0 ? 'F' : p.boden > 0 ? 'N' : '');
+const bodenOk = v => v >= 0 && v <= 300;
+
 function auswerten(p, eigene = {}) {
   const r = { fehlt: [], hinweise: [], tuer: null, zarge: null, stufe: 'offen' };
   const werte = a => p[a].filter(v => gueltig(a, v));
   const namen = { b: 'Breite', h: 'Höhe', w: 'Wandstärke' };
   for (const a of ['b','h','w']) {
-    if (p[a].some(v => v != null && !gueltig(a, v))) r.fehlt.push(namen[a] + ' unplausibel');
+    if (p[a].some(v => v != null && !gueltig(a, v))) r.fehlt.push(`${namen[a]} unplausibel (möglich sind ${GRENZEN[a][0]} bis ${GRENZEN[a][1]} mm)`);
     else if (werte(a).length < p[a].length) r.fehlt.push(namen[a] + ' (' + (p[a].length - werte(a).length) + ' Maß offen)');
   }
-  if (p.boden == null) r.fehlt.push('Fehlender Bodenaufbau (0, wenn der Fußboden fertig ist)');
+  if (!bodenArt(p)) r.fehlt.push('Fußboden: fertig oder kommt noch?');
+  else if (p.boden == null) r.fehlt.push('Dicke von Estrich und Belag');
+  else if (!bodenOk(p.boden)) r.fehlt.push(`Fußboden: ${p.boden} mm Estrich und Belag kann nicht stimmen`);
   if (!p.din) r.fehlt.push('Drehrichtung');
   if (!p.herst) r.fehlt.push('Hersteller');
   if (!BAENDER[p.band]) r.fehlt.push('Bänder');
@@ -150,6 +156,6 @@ function tabelleLesen(text) {
   });
   return { tab, fehler };
 }
-const api = { HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
+const api = { bodenArt, bodenOk, HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
 if (typeof module !== 'undefined') module.exports = api; else window.Logik = api;
 }
