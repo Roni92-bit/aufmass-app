@@ -15,8 +15,9 @@ const j={aufschlag:30,mwst:19,abAnzahl:1,pos:[P({ekT:100,ekZ:80,mont:120,menge:2
 A.equal(L.freigabeMoeglich(j),false);j.pos[0].ab={menge:2,herst:'WESTAG',modell:'cpl weiß',br:860,ho:1985,din:'L',falz:'G',ws:125};A.equal(L.freigabeMoeglich(j),true);
 j.pos[0].ab.din='R';A.equal(L.freigabeMoeglich(j),false);
 A.deepEqual(L.tabelleLesen('100 -5 +15\n120 115 135\n80 −0/+20\nx').tab,[[100,95,115],[120,115,135],[80,80,100]]);A.deepEqual(L.tabelleLesen('x').fehler,[1]);
-// Astra und Aventüra: −5/+15, Lücke zwischen 255 und 265 mm
-for (const herst of ['ASTRA', 'Aventüra']) {
+// Astra: −5/+15, Lücke zwischen 255 und 265 mm
+{
+  const herst = 'ASTRA';
   A.equal(L.auswerten(P({ herst })).zarge.nenn, 120);
   A.equal(L.auswerten(P({ herst, w: [255, 255, 255] })).zarge.nenn, 240);
   A.equal(L.auswerten(P({ herst, w: [265, 265, 265] })).zarge.nenn, 270);
@@ -25,4 +26,8 @@ for (const herst of ['ASTRA', 'Aventüra']) {
   A.equal(L.auswerten(P({ herst, w: [260, 260, 260], sws: 250 })).bestellbar, true);
   A.equal(L.auswerten(P({ herst, w: [260, 260, 260], sws: 240 })).bestellbar, false);
 }
+// Aventüra: Verstellbereich bekannt, Nennmaße noch nicht
+A.equal(L.auswerten(P({ herst: 'Aventüra' })).zarge, null);
+A.equal(L.auswerten(P({ herst: 'Aventüra', sws: 120 })).bestellbar, true);
+A.equal(L.auswerten(P({ herst: 'Aventüra', sws: 140 })).bestellbar, false);
 console.log('ok');
