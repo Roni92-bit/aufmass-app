@@ -36,23 +36,36 @@ function mm(text) {
 }
 const gueltig = (art, v) => v != null && v >= GRENZEN[art][0] && v <= GRENZEN[art][1];
 
-// DIN 18100: Breite Baurichtmaß bis +20, Höhe bis +10. Darüber deckt die Bekleidung oft noch ab: prüfen.
-function groesse(ist, liste, norm, max) {
-  const brm = liste.find(n => ist >= n && ist <= n + max);
-  if (brm) return { brm, stufe: ist <= brm + norm ? 'ok' : 'pruefen' };
-  const kleiner = liste.filter(n => n <= ist).pop();
-  return { brm: null, stufe: 'sonder', kleiner, rest: kleiner ? ist - kleiner - 10 : null };
+// Bis zu diesem Übermaß über dem Baurichtmaß deckt die Bekleidung sicher, darüber warnt die App (Praxiswerte, nicht DIN 18100).
+const UEBERMASS = { b: { norm: 34, max: 45 }, h: { norm: 20, max: 30 } };
+// Die engste Stelle entscheidet, ob die Tür passt, die weiteste, ob die Bekleidung deckt.
+function groesse(min, max, liste, grenze) {
+  const brm = liste.find(n => min >= n && min <= n + grenze.max);
+  if (brm) return { brm, stufe: max <= brm + grenze.norm ? 'ok' : 'pruefen' };
+  const kleiner = liste.filter(n => n <= min).pop();
+  return { brm: null, stufe: 'sonder', kleiner, rest: kleiner ? min - kleiner - 10 : null };
 }
 
+// Ist die Wand dünner als der Verstellbereich, lässt sich die Bekleidung bis KUERZEN mm schmaler schneiden.
+// Bleiben bis zum oberen Ende nur noch KNAPP mm, greift die Bekleidung kaum noch.
+const KUERZEN = 5, KNAPP = 2;
+function zargeAn(nenn, von, bis, min, max) {
+  const kuerzen = Math.max(0, von - min), greift = bis - max;
+  if (greift < 0 || kuerzen > KUERZEN || (kuerzen && greift <= KNAPP)) return null;
+  return { nenn, von, bis, kuerzen, greift, knapp: greift <= KNAPP };
+}
+// Reihenfolge: passt ohne Weiteres, dann Kürzen, zuletzt knapper Halt.
 function zargen(name, falz, min, max, eigene = {}) {
   const h = eigene[name] || HERSTELLER[name];
   if (!h) return [];
+  const rang = z => z.knapp ? 2 : z.kuerzen ? 1 : 0;
   return h.tab
     .map(z => falz === 'S' && h.stumpf && z[0] in h.stumpf ? h.stumpf[z[0]] : z)
-    .filter(z => z && z[1] <= min && z[2] >= max)
-    .map(([nenn, von, bis]) => ({ nenn, von, bis, reserve: Math.min(min - von, bis - max) }))
-    .sort((a, b) => b.reserve - a.reserve || a.nenn - b.nenn);
+    .map(z => z && zargeAn(...z, min, max)).filter(Boolean)
+    .sort((a, b) => rang(a) - rang(b) || a.kuerzen - b.kuerzen || b.greift - a.greift);
 }
+const zargeHinweis = z => z.kuerzen ? `Die Wand ist dünner als der Verstellbereich. Bekleidung um ${z.kuerzen} mm kürzen.`
+  : z.knapp ? (z.greift ? `Die Bekleidung greift nur noch ${z.greift} mm, dann ist der Verstellbereich zu Ende.` : 'Der Verstellbereich ist genau ausgereizt, die Bekleidung greift nicht weiter.') : '';
 
 // Aufbau, der bis zum fertigen Fußboden noch fehlt. Mehr als 300 mm ist fast sicher ein Eingabefehler.
 const bodenArt = p => p.bodenArt || (p.boden === 0 ? 'F' : p.boden > 0 ? 'N' : '');
@@ -78,15 +91,16 @@ function auswerten(p, eigene = {}) {
 
   const B = Math.min(...p.b), H = Math.min(...p.h) - p.boden, wMin = Math.min(...p.w), wMax = Math.max(...p.w);
   Object.assign(r, { B, H, wMin, wMax });
-  const gb = groesse(B, BRM_B, 20, 45), gh = groesse(H, BRM_H, 10, 22);
+  const Bmax = Math.max(...p.b), Hmax = Math.max(...p.h) - p.boden;
+  const gb = groesse(B, Bmax, BRM_B, UEBERMASS.b), gh = groesse(H, Hmax, BRM_H, UEBERMASS.h);
   const ab = p.falz === 'S' ? [41, 28] : [15, 15];
   let stufe = 'ok';
   const schlechter = s => { if (s === 'sonder' || (s === 'pruefen' && stufe === 'ok')) stufe = s; };
 
   if (gb.brm && gh.brm) r.tuer = { br: gb.brm - ab[0], ho: gh.brm - ab[1], oeffnung: [gb.brm + 10, gh.brm + 5] };
-  for (const [g, ist, art, norm] of [[gb, B, 'Breite', 20], [gh, H, 'Höhe', 10]]) {
+  for (const [g, ist, max, art, soll] of [[gb, B, Bmax, 'Breite', 10], [gh, H, Hmax, 'Höhe', 5]]) {
     schlechter(g.stufe);
-    if (g.stufe === 'pruefen') r.hinweise.push(`${art} ${ist} mm liegt ${ist - g.brm - norm} mm über dem Größtmaß nach DIN 18100. Prüfe, ob die Bekleidung noch deckt.`);
+    if (g.stufe === 'pruefen') r.hinweise.push(`${art} ${max} mm liegt ${max - g.brm - soll} mm über dem Normmaß ${g.brm + soll} mm. Prüfe, ob die Bekleidung noch deckt.`);
     if (g.stufe === 'sonder') r.hinweise.push(`${art} ${ist} mm passt zu keinem Normmaß.` + (g.kleiner ? ` Entweder Sondermaß, oder Öffnung um etwa ${Math.max(1, art === 'Höhe' ? g.rest + 5 : g.rest)} mm verkleinern.` : ' Öffnung vergrößern oder Sondermaß.'));
   }
   if (Math.max(...p.b) - B > 10) r.hinweise.push(`Die Breite schwankt um ${Math.max(...p.b) - B} mm. Laibung ist nicht lotrecht.`);
@@ -98,7 +112,8 @@ function auswerten(p, eigene = {}) {
   r.alternativen = zs.slice(1);
   if (zs[0]) {
     r.zarge = zs[0];
-    if (zs[0].reserve < 2) { schlechter('pruefen'); r.hinweise.push(`Die Zarge sitzt nur ${zs[0].reserve} mm vor dem Ende ihres Verstellbereichs.`); }
+    if (zs[0].knapp) schlechter('pruefen');
+    if (zargeHinweis(zs[0])) r.hinweise.push(zargeHinweis(zs[0]));
   } else {
     schlechter('sonder');
     const h = eigene[p.herst] || HERSTELLER[p.herst];
@@ -110,9 +125,9 @@ function auswerten(p, eigene = {}) {
     r.zarge = { nenn: p.sws, sonder: true };
     const h = eigene[p.herst] || HERSTELLER[p.herst];
     if (h?.plus) {
-      const von = p.sws - h.minus, bis = p.sws + h.plus;
-      if (wMin < von || wMax > bis) { r.zarge = null; r.hinweise.push(`${p.sws} mm passt nicht: Die Zarge reicht nur von ${von} bis ${bis} mm.`); }
-      else { Object.assign(r.zarge, { von, bis }); r.hinweise = r.hinweise.filter(t => !t.includes('Wandstärke steht bei')); r.hinweise.push('Das Nennmaß hast du selbst festgelegt. Prüfe, ob es lieferbar ist.'); }
+      const von = p.sws - h.minus, bis = p.sws + h.plus, z = zargeAn(p.sws, von, bis, wMin, wMax);
+      if (!z) { r.zarge = null; r.hinweise.push(`${p.sws} mm passt nicht: Die Zarge reicht nur von ${von} bis ${bis} mm.`); }
+      else { Object.assign(r.zarge, z); r.hinweise = r.hinweise.filter(t => !t.includes('Wandstärke steht bei')); if (zargeHinweis(z)) r.hinweise.push(zargeHinweis(z)); r.hinweise.push('Das Nennmaß hast du selbst festgelegt. Prüfe, ob es lieferbar ist.'); }
     }
   }
   r.stufe = stufe === 'sonder' && r.tuer && r.zarge ? 'pruefen' : stufe;

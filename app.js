@@ -95,7 +95,7 @@ function oeffnung(p) {
 function ergebnis(p) {
   const r = werte(p);
   if (r.stufe === 'offen') return `<p class="st offen">Noch offen</p><ul>${r.fehlt.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
-  const alt = r.alternativen?.length ? `<p class="klein soft">Ginge auch: ${r.alternativen.map(z => `${z.nenn} mm (${z.von} bis ${z.bis})`).join(', ')}</p>` : '';
+  const alt = r.alternativen?.length ? `<p class="klein soft">Ginge auch: ${r.alternativen.map(z => `${z.nenn} mm (${z.von} bis ${z.bis}${z.kuerzen ? `, ${z.kuerzen} mm kürzen` : z.knapp ? `, greift nur ${z.greift} mm` : ''})`).join(', ')}</p>` : '';
   return `<p class="st ${r.stufe}">${STUFE[r.stufe]}</p><div class="g2"><div>Türblatt<div class="z">${r.tuer ? r.tuer.br + ' × ' + r.tuer.ho : 'offen'}</div><span class="klein">${FALZ[p.falz]}, ${DIN[p.din]}</span></div><div>Zarge<div class="z">${r.zarge ? r.zarge.nenn : 'offen'}</div><span class="klein">${r.zarge?.von ? `verstellbar ${r.zarge.von} bis ${r.zarge.bis} mm` : r.zarge ? 'selbst festgelegt' : ''}</span></div></div>${alt}<p class="klein">Gerechnet mit Breite ${r.B}, Höhe ${r.H}, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm.</p>${r.hinweise.length ? `<ul>${r.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`;
 }
 
