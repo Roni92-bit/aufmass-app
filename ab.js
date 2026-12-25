@@ -68,7 +68,7 @@ function masse(text) {
   }
   return r;
 }
-const HERST = { ASTRA: 'astra', 'Aventüra': 'avent(?:ü|ue|u)ra', 'PRÜM': 'pr(?:ü|ue)m', 'JELD-WEN VZ-6': '(?:jeld[- ]?wen|stiba ?plus|wl10)', WESTAG: 'westag', GARANT: 'garant', 'Mosel Türen': 'mosel' };
+const HERST = { ASTRA: 'astra', 'Aventüra': 'avent(?:ü|ue|u)ra', 'PRÜM': 'pr(?:ü|ue)m', 'JELD-WEN': '(?:jeld[- ]?wen|stiba ?plus|wl10)', WESTAG: 'westag', GARANT: 'garant', 'Mosel Türen': 'mosel' };
 
 // Was die Bestätigung zu Modell und Oberfläche sagt, zum Vergleichen durch den Menschen
 function modellText(zl) {

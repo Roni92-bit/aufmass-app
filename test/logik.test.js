@@ -35,4 +35,9 @@ j.pos[0].ab.din = 'L'; A.equal(L.freigabeMoeglich(j), true); j.pos[0].ab.band = 
 A.equal(L.auswerten(P({ boden: null })).stufe, 'offen');
 A.equal(L.auswerten(P({ boden: null, bodenArt: 'N' })).fehlt[0], 'Dicke von Estrich und Belag');
 A.equal(L.auswerten(P({ h: [2010, 2010], boden: 0, bodenArt: 'F' })).tuer.ho, 1985);
+// Umbenennung: alte Daten samt Freigabe bleiben gültig
+{ const p = P({ herst: 'JELD-WEN VZ-6', w: [127, 127, 127], ab: { menge: 1, herst: 'JELD-WEN VZ-6', modell: 'CPL weiß', br: 860, ho: 1985, din: 'L', falz: 'G', band: '2', ws: 125 } });
+  const alt = { abAnzahl: 1, pos: [p] }; const neu = L.umziehen(JSON.parse(JSON.stringify(alt))); A.equal(L.auswerten(neu.pos[0]).zarge.nenn, 125); A.equal(L.freigabeMoeglich(neu), true);
+  neu.frei = { sig: L.signatur(neu).replaceAll('JELD-WEN', 'JELD-WEN VZ-6') }; L.umziehen(neu); A.equal(neu.frei.sig, L.signatur(neu));
+  A.deepEqual(L.umziehen({ eigene: { 'JELD-WEN VZ-6': { tab: [[1, 1, 1]] } } }).eigene, { 'JELD-WEN': { tab: [[1, 1, 1]] } }); L.umziehen(null); }
 console.log('ok');

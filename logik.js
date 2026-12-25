@@ -8,7 +8,7 @@ const HERSTELLER = {
     tab: reihe([80,100,120,140,160,180,200,220,240,270,290,310,330], 5, 15) },
   'Aventüra': { minus: 5, plus: 15, quelle: '−5/+15 und Nennmaße nach deiner Angabe.',
     tab: reihe([80,100,120,140,160,180,200,220,240,270,290,310,330], 5, 15) },
-  'JELD-WEN VZ-6': { quelle: 'JELD-WEN Register G3.1, Blatt 1.20 (2018): 70 mm 0/+10, 80 mm 0/+20, ab 100 mm −7/+15. Nennmaße aus Sortiment 2020 und Handel.',
+  'JELD-WEN': { quelle: 'JELD-WEN Zarge VZ-6, Register G3.1, Blatt 1.20 (2018): 70 mm 0/+10, 80 mm 0/+20, ab 100 mm −7/+15. Nennmaße aus Sortiment 2020 und Handel.',
     tab: [[70,70,80],[80,80,100], ...reihe([100,125,145,165,185,205,220,240,255,270,290,310,330], 7, 15)] },
   'PRÜM': { quelle: 'PRÜM Türenhandbuch, Seite 5275: bis 100 mm +15/−5, darüber +10/−10',
     tab: [...reihe([100], 5, 15), ...reihe([125,145,165,185,205,225,245,270,290,310,330], 10, 10)] },
@@ -156,6 +156,14 @@ function tabelleLesen(text) {
   });
   return { tab, fehler };
 }
-const api = { bodenArt, bodenOk, HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
+// Der Hersteller hieß früher "JELD-WEN VZ-6". Gespeicherte Türen, Tabellen und Freigaben ziehen mit um.
+function umziehen(d) {
+  const alt = 'JELD-WEN VZ-6', neu = 'JELD-WEN';
+  for (const p of Array.isArray(d?.pos) ? d.pos : []) { if (p?.herst === alt) p.herst = neu; if (p?.ab?.herst === alt) p.ab.herst = neu; }
+  if (typeof d?.frei?.sig === 'string') d.frei.sig = d.frei.sig.replaceAll(alt, neu);
+  if (d?.eigene?.[alt]) { d.eigene[neu] ||= d.eigene[alt]; delete d.eigene[alt]; }
+  return d;
+}
+const api = { umziehen, bodenArt, bodenOk, HERSTELLER, BAENDER, mm, gueltig, zargen, auswerten, preis, abgleich, signatur, freigabeMoeglich, tabelleLesen };
 if (typeof module !== 'undefined') module.exports = api; else window.Logik = api;
 }

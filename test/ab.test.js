@@ -29,7 +29,7 @@ r = X.auslesen([seite(getrennt)], [a]); A.equal(r.uebrig.length, 2);
 
 // Sammelposition: Menge 2 deckt zwei gleiche Türen, Höhe zuerst, LI/RE-Kürzel
 const sammel = [...kopf, '1 2 Stk Jeld-Wen Türblatt Weiß lackiert LI 1985x860 gefälzt V0026 WF', '2 2 Stk Jeld-Wen Zarge VZ-6 Weiß lackiert LI 1985x860x145 mm V4400 WF', 'Summe 500,00'];
-const j = i => s(i, { herst: 'JELD-WEN VZ-6', band: '3', modell: 'weiß lackiert' });
+const j = i => s(i, { herst: 'JELD-WEN', band: '3', modell: 'weiß lackiert' });
 r = X.auslesen([seite(sammel)], [j('x'), j('y')]); passt(r, j('x')); passt(r, j('y')); A.equal(r.uebrig.length, 0);
 r = X.auslesen([seite(sammel)], [j('x')]); A.equal(r.ergebnis.x.ab.menge, 2);
 r = X.auslesen([seite(sammel)], [j('x'), j('y'), j('z')]); A.equal(Object.values(r.ergebnis).filter(e => e.fehlt.length).length, 1);
@@ -43,7 +43,7 @@ const tuer = (n, br, d) => [`${n} 700000000000001 3`, `Stiltür Stiba Plus 2F, 1
 const zarge = (n, br, w, d) => [`${n} 700000000000002 3`, `Holzzarge, BK060 rund , 198,5 cm ${br} cm ${w} mm`, 'gefälzt, Weiß lackiert WL10', 'Oberfläche: Weiß lackiert WL10', 'Band: Band Simons V 4400 WF', 'Zargenverstellbereich: ab WD 100mm -7/+15mm, WD 80mm', '-0/+20mm, WD 70mm -0/+10mm', 'Din Richtung: ' + d];
 const T = tuer('0020', '86,0', 'L'), ZG = zarge('0030', '86,0', '145,0', 'L');
 const lang = [blatt([...T, '2 2 ST', ...ZG.slice(0, 3)]), blatt([...ZG.slice(3), '2 2 ST', ...tuer('0040', '73,5', 'R')]), blatt(['1 1 ST', ...zarge('0050', '73,5', '205,0', 'R'), '1 1 ST', '0060 700000000000003 1', 'Drückergarnitur für Zimmertüren', '3 3 ST', 'Netto-Betrag 1,00'])];
-const w = (i, o) => s(i, { herst: 'JELD-WEN VZ-6', band: '3', modell: 'Stiba 2F', ...o }), drei = [w('a'), w('b'), w('c', { br: 735, din: 'R', ws: 205 })];
+const w = (i, o) => s(i, { herst: 'JELD-WEN', band: '3', modell: 'Stiba 2F', ...o }), drei = [w('a'), w('b'), w('c', { br: 735, din: 'R', ws: 205 })];
 r = X.auslesen(lang, drei); A.deepEqual(r.eintraege.map(e => [e.nr, e.art, e.menge]), [[20, 'tuer', 2], [30, 'zarge', 2], [40, 'tuer', 1], [50, 'zarge', 1], [60, 'sonst', 3]]);
 A.equal(r.uebrig.length, 0); A.equal(r.ergebnis.a.ab.modell, undefined); // Wortlaut weicht ab: Mensch entscheidet
 r = X.auslesen(lang, drei, [], { 'stiba 2f': [r.ergebnis.a.modell] }); drei.forEach(x => passt(r, x));

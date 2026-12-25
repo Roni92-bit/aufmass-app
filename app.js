@@ -10,7 +10,7 @@ const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
 let cfgGeladen = false;
 let S = {}, db = null, basis = null, syncStand = 'lokal';
-try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); cfgGeladen = !!S.einstellungen?.updated; } catch {}
+try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); Object.values(S).forEach(L.umziehen); cfgGeladen = !!S.einstellungen?.updated; } catch {}
 let GERAET = 'g' + Math.random().toString(36).slice(2, 10);
 try { GERAET = localStorage.getItem('aufmassGeraet') || GERAET; localStorage.setItem('aufmassGeraet', GERAET); } catch {}
 const status = t => { $('speicher').textContent = t; };
@@ -18,7 +18,7 @@ let lokalOk = true;
 function lokal() { try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
 // Die Datenbank nimmt keine Listen in Listen, daher gehen die eigenen Tabellen als Text hinein.
 const hin = d => { const k = JSON.parse(JSON.stringify(d)); if (k.eigene) k.eigene = JSON.stringify(k.eigene); return k; };
-const her = d => { const k = JSON.parse(JSON.stringify(d)); if (typeof k.eigene === 'string') k.eigene = JSON.parse(k.eigene); return k; };
+const her = d => { const k = JSON.parse(JSON.stringify(d)); if (typeof k.eigene === 'string') k.eigene = JSON.parse(k.eigene); return L.umziehen(k); };
 const wartend = new Map(); let laeuft = false;
 function sichern(d) {
   d.updated = Math.max(Date.now(), (d.updated || 0) + 1); d.vv = { ...d.vv, [GERAET]: (d.vv?.[GERAET] || 0) + 1 }; S[d.id] = d; lokal();
@@ -163,7 +163,7 @@ const quelle = x => { return cfg().eigene[x.herst] ? 'Von dir hinterlegte Tabell
 function abBericht(p) {
   const a = p.abPdf; if (!a) return '';
   const n = p.pos.filter(x => (x.abf || []).length), t = (l, u) => l.length ? `<p class="st falsch">${u}</p>${l.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}` : '';
-  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${a.lieferschein ? '<p class="st falsch">Das ist ein Lieferschein, keine Auftragsbestätigung. Zum Freigeben der Bestellung brauchst du die Auftragsbestätigung.</p>' : ''}${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
+  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${a.lieferschein ? '<p class="st falsch">Das ist ein Lieferschein. Die Ware ist also schon bestellt. Vergleiche sie vor dem Einladen mit dem Aufmaß.</p>' : ''}${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
 }
 async function abLaden(datei) {
   const id = route().proj, fehler = t => { const b = $('abbericht'); if (b) b.innerHTML = `<p class="st falsch">${t}</p>${S[id].abPdf ? '<p>Unten stehen noch die Werte aus der vorigen Bestätigung.</p>' : ''}`; };
@@ -333,7 +333,7 @@ function teilbar() { try { return matchMedia('(pointer: coarse)').matches && !!n
 let konflikte = [];
 async function oeffnen(datei) {
   let r;
-  try { const inhalt = window.Austausch.lesen(await datei.text()); r = window.Austausch.einspielen(S, inhalt, GERAET); }
+  try { const inhalt = window.Austausch.lesen(await datei.text()); [...inhalt.projekte, inhalt.cfg].forEach(L.umziehen); r = window.Austausch.einspielen(S, inhalt, GERAET); }
   catch { return melden('Diese Datei stammt nicht aus der Aufmaß-App.'); }
   lokal(); konflikte = r.beide;
   if (location.hash === '#start' || location.hash === '') zeigen(); else { location.hash = 'start'; await new Promise(f => setTimeout(f, 50)); }
@@ -373,7 +373,7 @@ if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.pdf$/i.test(f.name)) route().tab === 'ab' && $('abpdf') ? abLaden(f) : melden('Öffne zuerst im Projekt „Bestellung“ und zieh das PDF dann hierher.'); else oeffnen(f); });
-  addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
+  addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); Object.values(S).forEach(L.umziehen); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
   addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && ['laden', 'abpdf'].includes(e.target.htmlFor)) { e.preventDefault(); $(e.target.htmlFor).click(); } });
 }
 if (!window.claude && isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
