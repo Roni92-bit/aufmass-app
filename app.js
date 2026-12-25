@@ -146,7 +146,7 @@ const ANSICHT = {
   ab(p) {
     const f = [['menge', 'Stückzahl', 'zahl'], ['herst', 'Türhersteller'], ['modell', 'Modell'], ['br', 'Türblatt Breite', 'zahl'], ['ho', 'Türblatt Höhe', 'zahl'], ['ws', 'Zarge Wandstärke', 'zahl']];
     return kopf(p, 'ab') + `<h2 style="margin-top:0">Auftragsbestätigung prüfen</h2>${window.claude ? '<p>Trage ein, was in der Auftragsbestätigung steht. Die App vergleicht jeden Wert mit dem Aufmaß. Freigeben kannst du erst, wenn alles übereinstimmt.</p>' : `<p>Lade die Auftragsbestätigung als PDF. Die App liest sie auf diesem Gerät aus und vergleicht sie mit dem Aufmaß. Was sie nicht sicher lesen kann, trägst du selbst ein.</p><div class="reihe"><label class="knopf voll" for="abpdf" tabindex="0">PDF laden</label><input type="file" id="abpdf" accept=".pdf,application/pdf" hidden></div><div id="abbericht" style="margin:16px 0">${abBericht(p)}</div>`}<div style="max-width:300px">${feld('abn', 'Anzahl Türpositionen in der Bestätigung', 'abAnzahl', p.abAnzahl, 'data-t="zahl" inputmode="numeric"')}</div><p id="abnst" class="klein"></p>
-    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div>${x.abz ? `<details style="margin-top:10px"><summary>Zeilen aus dem PDF</summary><p style="white-space:pre-wrap" class="klein">${esc(x.abz)}</p></details>` : ''}</div>`).join('')}
+    ${p.pos.map((x, i) => `<div class="pos ab"><h2 style="margin-top:0">${i + 1}. ${esc(x.raum || 'Ohne Raum')}</h2><div class="g4">${f.map(([k, n, t]) => `<div>${feld('ab' + k + x.id, n, `pos.${x.id}.ab.${k}`, x.ab?.[k], t ? `data-t="${t}" inputmode="numeric"` : '')}<div class="soll" id="s${k}${x.id}"></div></div>`).join('')}${[['din', 'Drehrichtung', DIN], ['falz', 'Falz', FALZ], ['band', 'Bänder', BAND]].map(([k, n, o]) => `<div><label for="ab${k}${x.id}">${n}<select id="ab${k}${x.id}" data-f="pos.${x.id}.ab.${k}"><option value="">Bitte wählen</option>${Object.entries(o).map(([w, t]) => `<option value="${w}" ${x.ab?.[k] === w ? 'selected' : ''}>${t}</option>`).join('')}</select></label><div class="soll" id="s${k}${x.id}"></div></div>`).join('')}</div>${x.abz && x.abm && x.modell && !x.ab?.modell ? `<div class="modellfrage"><p>Dein Modell: <b>${esc(x.modell)}</b><br>In der Bestätigung: <b>${esc(x.abm)}</b></p><button data-modell="${x.id}">Ist dasselbe Modell</button></div>` : ''}${x.abz ? `<details style="margin-top:10px"><summary>Zeilen aus dem PDF</summary><p style="white-space:pre-wrap" class="klein">${esc(x.abz)}</p></details>` : ''}</div>`).join('')}
     <p class="klein soft" style="margin-top:14px">Nicht verglichen werden Preise, Schloss, Drücker, Lichtausschnitt und Liefertermin.</p><div class="erg" style="margin-top:14px" id="frei" aria-live="polite"></div>`;
   },
   hersteller() {
@@ -163,7 +163,7 @@ const quelle = x => { return cfg().eigene[x.herst] ? 'Von dir hinterlegte Tabell
 function abBericht(p) {
   const a = p.abPdf; if (!a) return '';
   const n = p.pos.filter(x => (x.abf || []).length), t = (l, u) => l.length ? `<p class="st falsch">${u}</p>${l.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}` : '';
-  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
+  return `<div class="erg"><p><b>${esc(a.name)}</b>, ${a.anzahl} Positionen gelesen</p>${a.lieferschein ? '<p class="st falsch">Das ist ein Lieferschein, keine Auftragsbestätigung. Zum Freigeben der Bestellung brauchst du die Auftragsbestätigung.</p>' : ''}${n.map(x => `<p class="st falsch">${esc(x.raum || 'Tür ' + (p.pos.indexOf(x) + 1))}: ${esc(x.abf.join(' und '))} nicht in der Bestätigung gefunden</p>`).join('')}${t(a.uebrig, 'Steht in der Bestätigung, aber nicht im Aufmaß:')}${a.sonst.length ? `<details><summary>${a.sonst.length} weitere ${a.sonst.length === 1 ? 'Position' : 'Positionen'}, nicht geprüft</summary>${a.sonst.map(z => `<p class="klein" style="white-space:pre-wrap">${esc(z)}</p>`).join('')}</details>` : ''}</div>`;
 }
 async function abLaden(datei) {
   const id = route().proj, fehler = t => { const b = $('abbericht'); if (b) b.innerHTML = `<p class="st falsch">${t}</p>${S[id].abPdf ? '<p>Unten stehen noch die Werte aus der vorigen Bestätigung.</p>' : ''}`; };
@@ -171,13 +171,13 @@ async function abLaden(datei) {
   let seiten; try { seiten = await window.AB.pdfSeiten(datei); } catch (e) { return fehler(e?.name === 'PasswordException' ? 'Dieses PDF ist mit einem Passwort geschützt.' : 'Dieses PDF lässt sich nicht öffnen. Trage die Werte bitte von Hand ein.'); }
   const p = S[id]; if (!p || p.del) return;
   const soll = p.pos.map(x => ({ id: x.id, raum: x.raum, ...Object.fromEntries(L.abgleich(x, cfg().eigene).felder.map(f => [f.k, f.soll])) }));
-  const r = window.AB.auslesen(seiten, soll, Object.keys(cfg().eigene));
+  const r = window.AB.auslesen(seiten, soll, Object.keys(cfg().eigene), cfg().modelle);
   if (!r.text.trim()) return fehler('Dieses PDF ist nur ein eingescanntes Bild, daraus kann die App keinen Text lesen. Trage die Werte bitte von Hand ein oder bitte den Großhändler um das Original-PDF.');
   if (!r.eintraege.some(e => e.art !== 'sonst')) return fehler('In diesem PDF habe ich keine Tür- oder Zargenpositionen gefunden. Trage die Werte bitte von Hand ein.');
   let fehlt = 0;
-  for (const x of p.pos) { const e = r.ergebnis[x.id]; x.ab = e.ab; x.abq = Object.keys(e.ab); x.abz = e.quelle; x.abf = e.fehlt; if (e.fehlt.length) fehlt++; }
+  for (const x of p.pos) { const e = r.ergebnis[x.id]; x.ab = e.ab; x.abq = Object.keys(e.ab); x.abz = e.quelle; x.abm = e.modell; x.abf = e.fehlt; if (e.fehlt.length) fehlt++; }
   p.abAnzahl = p.pos.length - fehlt + r.uebrig.length; p.frei = null;
-  p.abPdf = { name: datei.name, anzahl: r.eintraege.length, uebrig: r.uebrig.map(e => e.text), sonst: r.sonst.map(e => e.text) };
+  p.abPdf = { name: datei.name, lieferschein: r.lieferschein, anzahl: r.eintraege.length, uebrig: r.uebrig.map(e => e.text), sonst: r.sonst.map(e => e.text) };
   sichern(p); if (route().proj === id && route().tab === 'ab') zeigen();
 }
 
@@ -313,6 +313,12 @@ app.addEventListener('click', async e => {
   if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
+  if (b.dataset.modell) { // einmal bestätigt, gilt der Wortlaut auch für die übrigen Türen und künftige Bestätigungen
+    const p = P(), x = posVon(b.dataset.modell), k = x.modell.toLowerCase(), m = cfg().modelle ||= {};
+    m[k] = [...new Set([...(m[k] || []), x.abm])]; sichern(cfg());
+    for (const y of p.pos) if (y.abm === x.abm && y.modell.toLowerCase() === k && !y.ab?.modell) { (y.ab ||= {}).modell = y.modell; y.abq = [...(y.abq || []), 'modell']; }
+    sichern(p); const oben = scrollY; zeigen(); scrollTo(0, oben); return;
+  }
   if (b.dataset.text) { try { await navigator.clipboard.writeText(b.dataset.text); melden('Kopiert: ' + b.dataset.text); } catch { melden('Kopieren ging nicht. Zum Abtippen: ' + b.dataset.text); } }
   if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
 });

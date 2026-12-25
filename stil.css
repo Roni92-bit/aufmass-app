@@ -41,3 +41,4 @@ p.st{white-space:normal}
 [hidden]{display:none!important}
 .haendler{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0}
 .haendler label{display:flex;gap:12px;align-items:center;flex:1 1 200px;min-height:44px;cursor:pointer;overflow-wrap:anywhere}.haendler input{width:24px;min-height:24px;height:24px;margin:0;flex:none;accent-color:var(--blau)}
+.modellfrage{background:var(--feld);border-radius:8px;padding:12px 14px;margin-top:12px}

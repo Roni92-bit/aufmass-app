@@ -36,6 +36,23 @@ r = X.auslesen([seite(sammel)], [j('x'), j('y'), j('z')]); A.equal(Object.values
 
 // Element in einer Position, Zentimeter
 r = X.auslesen([seite([...kopf, 'Pos. 1 1 Stück Türelement Prüm CPL weiß 86,0 x 198,5 cm', '     gefälzt DIN L Wandstärke 145 Band V3400 WF'])], [a]); passt(r, a);
+// Aufbau mit Seitenwechsel mitten in der Position, Zentimeter je Maß, Kopf und Fuß auf jeder Seite
+const oben = ['Musterholz GmbH', 'Pos Artikelnr. Länge Breite Stärke'], unten = ['Ü b e r t r a g', 'Bank Muster'];
+const blatt = l => seite([...oben, ...l, ...Array(20 - l.length).fill(' '), ...unten]);
+const tuer = (n, br, d) => [`${n} 700000000000001 3`, `Stiltür Stiba Plus 2F, 1flg., 198,5 cm ${br} cm 39,0 mm`, 'gefälzt, Weiß lackiert WL10', 'Design: Modell StibaPlus 2F', 'Schloss: Schloss BB 20/235/55 mm', 'Band: Band Simons V 0026 WF', 'Din Richtung: ' + d];
+const zarge = (n, br, w, d) => [`${n} 700000000000002 3`, `Holzzarge, BK060 rund , 198,5 cm ${br} cm ${w} mm`, 'gefälzt, Weiß lackiert WL10', 'Oberfläche: Weiß lackiert WL10', 'Band: Band Simons V 4400 WF', 'Zargenverstellbereich: ab WD 100mm -7/+15mm, WD 80mm', '-0/+20mm, WD 70mm -0/+10mm', 'Din Richtung: ' + d];
+const T = tuer('0020', '86,0', 'L'), ZG = zarge('0030', '86,0', '145,0', 'L');
+const lang = [blatt([...T, '2 2 ST', ...ZG.slice(0, 3)]), blatt([...ZG.slice(3), '2 2 ST', ...tuer('0040', '73,5', 'R')]), blatt(['1 1 ST', ...zarge('0050', '73,5', '205,0', 'R'), '1 1 ST', '0060 700000000000003 1', 'Drückergarnitur für Zimmertüren', '3 3 ST', 'Netto-Betrag 1,00'])];
+const w = (i, o) => s(i, { herst: 'JELD-WEN VZ-6', band: '3', modell: 'Stiba 2F', ...o }), drei = [w('a'), w('b'), w('c', { br: 735, din: 'R', ws: 205 })];
+r = X.auslesen(lang, drei); A.deepEqual(r.eintraege.map(e => [e.nr, e.art, e.menge]), [[20, 'tuer', 2], [30, 'zarge', 2], [40, 'tuer', 1], [50, 'zarge', 1], [60, 'sonst', 3]]);
+A.equal(r.uebrig.length, 0); A.equal(r.ergebnis.a.ab.modell, undefined); // Wortlaut weicht ab: Mensch entscheidet
+r = X.auslesen(lang, drei, [], { 'stiba 2f': [r.ergebnis.a.modell] }); drei.forEach(x => passt(r, x));
+
+// Aufbau 5,10,15 mit Höhe/Breite/Stärke, Paketzeilen, fremdem Wort "Verstellbereich" am Ende
+const liefer = seite(['L I E F E R S C H E I N Seite: 1', 'Pos. Material Bezeichnung Abmessung', ' 5 50000001 ASTRA-Tür CPL Weiß 9016 1985/860/39 mm', '     Röhrenspan DIN rechts', '     BB-Schloss 55D, V0020 vern.', ' Paket: 1 1 St 39 mm 860 mm 1985 mm', '          2 St',
+  '10 50000002 ASTRA smart²-Zarge-B60 1985/860/140 mm', '     CPL Weiß 9016 DIN rechts', '     V3400/50 WF vern.', ' Paket: 1 1 St 140 mm 860 mm 1985 mm', '          2 St', '15 50000003 Rundrosettengarnitur', '          2 St', ' ASTRA-Zarge: Verstellbereich der Wandstärke: - 5 / + 15 mm']);
+const as = s('a', { herst: 'ASTRA', din: 'R', ws: 140, menge: 2, modell: 'CPL weiß' });
+r = X.auslesen([liefer], [as]); passt(r, as); A.equal(r.uebrig.length, 0); A.equal(r.lieferschein, true); A.equal(r.eintraege[2].art, 'sonst');
 A.equal(X.auslesen([seite(['Nur ein Brief'])], [a]).eintraege.length, 0);
 A.deepEqual(X.masse('860x1985x40 mm').map(m => [m.br, m.ho, m.dritt]), [[860, 1985, 40]]);
 A.equal(X.masse('Tel 0251/860 1985').length, 0);

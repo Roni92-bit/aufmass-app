@@ -16,13 +16,13 @@ function position(x) {
   for (const k of ['herst', 'modell']) if (text(a[k])) ab[k] = a[k];
   for (const [k, l] of [['din', ['L', 'R']], ['falz', ['G', 'S']], ['band', ['2', '3']]]) if (aus(a[k], l)) ab[k] = a[k];
   return { id: x.id, raum: text(x.raum), b: liste(x.b, 3), h: liste(x.h, 2), w: liste(x.w, 3), bodenArt: aus(x.bodenArt, ['F', 'N']), boden: zahl(x.boden), din: aus(x.din, ['L', 'R']), falz: aus(x.falz, ['G', 'S']) || 'G', band: aus(x.band, ['2', '3']),
-    herst: text(x.herst), modell: text(x.modell), menge: Math.max(1, zahl(x.menge) || 1), ekT: zahl(x.ekT), ekZ: zahl(x.ekZ), mont: zahl(x.mont), sbr: zahl(x.sbr), sho: zahl(x.sho), sws: zahl(x.sws), ab, ...(text(x.abz) ? { abz: x.abz, abq: worte(x.abq), abf: worte(x.abf) } : {}) };
+    herst: text(x.herst), modell: text(x.modell), menge: Math.max(1, zahl(x.menge) || 1), ekT: zahl(x.ekT), ekZ: zahl(x.ekZ), mont: zahl(x.mont), sbr: zahl(x.sbr), sho: zahl(x.sho), sws: zahl(x.sws), ab, ...(text(x.abz) ? { abz: x.abz, abm: text(x.abm), abq: worte(x.abq), abf: worte(x.abf) } : {}) };
 }
 // Nur bekannte Felder mit passendem Typ übernehmen, die Datei kommt von außen.
 function projekt(d) {
   if (!d || !/^p[a-z0-9]+$/.test(d.id) || !Array.isArray(d.pos) || !d.pos.every(x => wort(x?.id))) return null;
   return { id: d.id, updated: zahl(d.updated) || 0, vv: zaehler(d.vv), name: text(d.name), kunde: text(d.kunde), adresse: text(d.adresse), haendlerIds: (Array.isArray(d.haendlerIds) ? d.haendlerIds : []).filter(wort),
-    aufschlag: zahl(d.aufschlag) ?? 0, mwst: zahl(d.mwst) ?? 19, frei: d.frei && zahl(d.frei.am) !== null ? { am: d.frei.am, sig: text(d.frei.sig) } : null, abAnzahl: zahl(d.abAnzahl), ...(d.abPdf ? { abPdf: { name: text(d.abPdf.name), anzahl: zahl(d.abPdf.anzahl) || 0, uebrig: worte(d.abPdf.uebrig), sonst: worte(d.abPdf.sonst) } } : {}), pos: d.pos.map(position), ...(d.del === true ? { del: true } : {}) };
+    aufschlag: zahl(d.aufschlag) ?? 0, mwst: zahl(d.mwst) ?? 19, frei: d.frei && zahl(d.frei.am) !== null ? { am: d.frei.am, sig: text(d.frei.sig) } : null, abAnzahl: zahl(d.abAnzahl), ...(d.abPdf ? { abPdf: { name: text(d.abPdf.name), lieferschein: d.abPdf.lieferschein === true, anzahl: zahl(d.abPdf.anzahl) || 0, uebrig: worte(d.abPdf.uebrig), sonst: worte(d.abPdf.sonst) } } : {}), pos: d.pos.map(position), ...(d.del === true ? { del: true } : {}) };
 }
 function einstellungen(d) {
   const eigene = {};
@@ -30,7 +30,7 @@ function einstellungen(d) {
     const tab = (Array.isArray(h?.tab) ? h.tab : []).filter(z => Array.isArray(z) && z.length === 3 && z.every(v => zahl(v) !== null));
     if (tab.length && n !== '__proto__') eigene[n] = { tab };
   }
-  return { id: 'einstellungen', updated: zahl(d?.updated) || 0, vv: zaehler(d?.vv), firma: text(d?.firma), eigene, haendler: (Array.isArray(d?.haendler) ? d.haendler : []).filter(h => wort(h?.id) && text(h.name) && text(h.mail)).map(h => ({ id: h.id, name: h.name, mail: h.mail })) };
+  return { id: 'einstellungen', updated: zahl(d?.updated) || 0, vv: zaehler(d?.vv), firma: text(d?.firma), eigene, modelle: Object.fromEntries(Object.entries(d?.modelle || {}).filter(([k]) => k !== '__proto__').map(([k, v]) => [k, worte(v)])), haendler: (Array.isArray(d?.haendler) ? d.haendler : []).filter(h => wort(h?.id) && text(h.name) && text(h.mail)).map(h => ({ id: h.id, name: h.name, mail: h.mail })) };
 }
 function vergleich(a, b) { // hier, datei
   let hier = false, datei = false;
@@ -58,7 +58,7 @@ function einspielen(S, datei, geraet) {
     else if (v === 'beide') {
       const haendler = [...(alt.haendler || [])];
       for (const h of f.haendler) if (!haendler.some(x => x.id === h.id || x.mail.toLowerCase() === h.mail.toLowerCase())) haendler.push(h);
-      cfg = { ...alt, firma: alt.firma || f.firma, eigene: { ...f.eigene, ...alt.eigene }, haendler, updated: Math.max(alt.updated, f.updated) + 1, vv: summe(alt.vv, f.vv) };
+      cfg = { ...alt, firma: alt.firma || f.firma, eigene: { ...f.eigene, ...alt.eigene }, modelle: Object.fromEntries([...new Set([...Object.keys(alt.modelle || {}), ...Object.keys(f.modelle)])].map(k => [k, [...new Set([...(alt.modelle?.[k] || []), ...(f.modelle[k] || [])])]])), haendler, updated: Math.max(alt.updated, f.updated) + 1, vv: summe(alt.vv, f.vv) };
       cfg.vv[geraet] = (cfg.vv[geraet] || 0) + 1;
     }
     S.einstellungen = cfg;
