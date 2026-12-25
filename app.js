@@ -11,6 +11,8 @@ const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', 
 let cfgGeladen = false;
 let S = {}, db = null, basis = null, syncStand = 'lokal';
 try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); cfgGeladen = !!S.einstellungen?.updated; } catch {}
+let GERAET = 'g' + Math.random().toString(36).slice(2, 10);
+try { GERAET = localStorage.getItem('aufmassGeraet') || GERAET; localStorage.setItem('aufmassGeraet', GERAET); } catch {}
 const status = t => { $('speicher').textContent = t; };
 let lokalOk = true;
 function lokal() { try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
@@ -19,7 +21,7 @@ const hin = d => { const k = JSON.parse(JSON.stringify(d)); if (k.eigene) k.eige
 const her = d => { const k = JSON.parse(JSON.stringify(d)); if (typeof k.eigene === 'string') k.eigene = JSON.parse(k.eigene); return k; };
 const wartend = new Map(); let laeuft = false;
 function sichern(d) {
-  d.updated = Math.max(Date.now(), (d.updated || 0) + 1); S[d.id] = d; lokal();
+  d.updated = Math.max(Date.now(), (d.updated || 0) + 1); d.vv = { ...d.vv, [GERAET]: (d.vv?.[GERAET] || 0) + 1 }; S[d.id] = d; lokal();
   if (!db) return status(lokalOk ? 'Auf diesem Gerät gespeichert' : 'Nicht gespeichert');
   status('Speichert …'); wartend.set(d.id, 1); clearTimeout(sichern.t); sichern.t = setTimeout(schreiben, 700);
 }
@@ -103,7 +105,7 @@ const ANSICHT = {
   start() {
     const l = projekte();
     return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
-    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>`;
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>${window.claude ? '' : `<h2>Handy und PC</h2><p>Sende deine Projekte als Datei, zum Beispiel per E-Mail an dich selbst, und öffne die Datei auf dem anderen Gerät in dieser App.</p><div class="reihe"><button data-a="senden">${teilbar() ? 'Projekte senden' : 'Projekte als Datei speichern'}</button><label class="knopf" for="laden" tabindex="0">Datei öffnen</label><input type="file" id="laden" accept=".txt,.json,text/plain,application/json" hidden></div><div id="bericht" aria-live="polite"></div>`}`;
   },
   auf(p) {
     return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
@@ -150,7 +152,6 @@ const ANSICHT = {
     return `<p><a href="#start" style="color:var(--blau)">Projekte</a></p><h1>Großhändler, Türhersteller, Firma</h1><label for="firma">Deine Firma für Anfrage und Angebot<textarea id="firma" rows="4" data-cfg="firma">${esc(cfg().firma)}</textarea></label>
     <h2>Großhändler</h2><div class="zwei"><div>${haendlerForm()}</div><div>${cfg().haendler.length ? cfg().haendler.map(h => `<div class="pos"><b>${esc(h.name)}</b><p class="klein soft">${esc(h.mail)}</p><div class="reihe"><button data-gedit="${esc(h.id)}">Ändern</button><button class="weg" data-gweg="${esc(h.id)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch kein Großhändler hinterlegt.</p>'}</div></div>
     <h2>Türhersteller hinzufügen oder ändern</h2><div class="zwei"><div>${feld('hname', 'Name', '', '')}<label for="htab" style="margin-top:12px">Je Zeile ein Nennmaß mit Verstellbereich<textarea id="htab" rows="7" placeholder="100 -5 +15&#10;120 -5 +15"></textarea></label><p id="hfehler" class="st falsch"></p><button class="voll" data-a="hsichern">Türhersteller speichern</button></div><div>${Object.keys(e).length ? Object.entries(e).map(([n, h]) => `<div class="pos"><b>${esc(n)}</b><p class="klein soft">${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ')}</p><div class="reihe"><button data-hedit="${esc(n)}">Ändern</button><button class="weg" data-hweg="${esc(n)}">Löschen</button></div></div>`).join('') : '<p class="soft">Noch keine eigenen Türhersteller.</p>'}</div></div>
-    ${window.claude ? '' : '<h2>Sicherung</h2><p>Deine Projekte liegen nur auf diesem Gerät. Speichere regelmäßig eine Sicherung.</p><div class="reihe"><button data-a="sichernDatei">Sicherung speichern</button><label class="knopf" for="laden">Sicherung laden</label><input type="file" id="laden" accept=".json,application/json" hidden></div>'}
     <h2>Hinterlegte Verstellbereiche</h2>${Object.entries(L.HERSTELLER).map(([n, h]) => `<details class="pos"><summary><b>${n}</b>${h.teil ? ' <span class="offen">unvollständig</span>' : ''}</summary><p class="klein soft">${h.quelle}</p><p>${h.tab.map(z => `${z[0]} (${z[1]} bis ${z[2]})`).join(', ') || 'Noch keine Nennmaße.'}</p>${e[n] ? '<p class="offen">Es gilt deine eigene Tabelle oben.</p>' : ''}<button data-hedit="${n}">Übernehmen und ändern</button></details>`).join('')}`;
   }
 };
@@ -249,9 +250,11 @@ const AKTION = {
   tuerweg() { fragen('Diese Tür mit allen Maßen löschen?', () => { const p = P(); p.pos = p.pos.filter(x => x.id !== route().pos); sichern(p); location.hash = p.id + '-auf'; }); },
   projektweg() { fragen('Dieses Projekt mit allen Türen löschen?', () => { const p = P(); p.del = true; sichern(p); location.hash = 'start'; }); },
   frei() { const p = P(); if (!L.freigabeMoeglich(p, cfg().eigene)) return; p.frei = { am: Date.now(), sig: L.signatur(p, cfg().eigene) }; sichern(p); auffrischen(); },
-  sichernDatei() {
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ aufmass: 1, daten: S })], { type: 'application/json' }));
-    a.download = 'aufmass-sicherung-' + new Date().toLocaleDateString('sv-SE') + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  async senden() {
+    const f = austauschDatei();
+    if (teilbar()) { try { return await navigator.share({ files: [f], title: 'Aufmaß-Projekte' }); } catch (e) { if (e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    melden('Die Datei liegt in deinen Downloads. Häng sie an eine E-Mail an dich selbst.');
   },
   gsichern() {
     const name = $('gname').value.trim(), mail = $('gmail').value.trim(), id = $('gid').value, l = cfg().haendler;
@@ -274,27 +277,44 @@ app.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.a) AKTION[b.dataset.a]();
   if (b.dataset.hweg) fragen(`${b.dataset.hweg} löschen?`, () => { delete cfg().eigene[b.dataset.hweg]; sichern(cfg()); zeigen(); });
+  if (b.dataset.k) {
+    const bericht = $('bericht').firstElementChild; window.Austausch.entscheiden(S, konflikte[+b.dataset.k], b.dataset.w === 'datei', GERAET); konflikte.splice(+b.dataset.k, 1); lokal();
+    zeigen(); $('bericht').append(bericht); return konflikteZeigen();
+  }
   if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
   if (b.dataset.kopie) { const t = $(b.dataset.kopie); try { await navigator.clipboard.writeText(t.value); melden('Text kopiert.'); } catch { t.focus(); t.select(); melden('Text ist markiert. Bitte von Hand kopieren.'); } }
 });
 
-// Beim Laden gewinnt je Projekt der neuere Stand, vorhandene Projekte gehen nicht verloren.
+// ---- Übertragung zwischen Handy und PC ----
+// Als .txt, weil Chrome auf Android .json nicht teilt.
+function austauschDatei() {
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return new File([JSON.stringify({ aufmass: 1, daten: S })], `aufmass-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.txt`, { type: 'text/plain' });
+}
+function teilbar() { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare?.({ files: [new File(['x'], 'x.txt', { type: 'text/plain' })] }); } catch { return false; } }
+let konflikte = [];
+async function oeffnen(datei) {
+  let r;
+  try { const inhalt = window.Austausch.lesen(await datei.text()); r = window.Austausch.einspielen(S, inhalt, GERAET); }
+  catch { return melden('Diese Datei stammt nicht aus der Aufmaß-App.'); }
+  lokal(); konflikte = r.beide;
+  if (location.hash === '#start' || location.hash === '') zeigen(); else { location.hash = 'start'; await new Promise(f => setTimeout(f, 50)); }
+  const z = (l, t) => l.length ? `<p><b>${t}:</b> ${l.map(n => esc(n || 'Ohne Namen')).join(', ')}</p>` : '';
+  $('bericht').innerHTML = `<div class="erg" style="margin-top:16px"><p class="st ok">Datei geöffnet</p>${z(r.neu, 'Neu dazugekommen')}${z(r.aktualisiert, 'Aktualisiert')}${z(r.geloescht, 'Auf dem anderen Gerät gelöscht, hier auch entfernt')}${z(r.hierNeuer, 'Hier schon neuer als in der Datei, nichts geändert')}${r.neu.length + r.aktualisiert.length + r.geloescht.length + r.hierNeuer.length + r.beide.length ? '' : '<p>Alles war schon auf dem gleichen Stand.</p>'}<div id="konflikte"></div></div>`;
+  konflikteZeigen(); if (!lokalOk) melden('Achtung: Dieses Gerät konnte die Projekte nicht speichern.'); $('bericht').scrollIntoView({ block: 'nearest' });
+}
+function konflikteZeigen() {
+  const zeit = p => p.del ? 'gelöscht' : new Date(p.updated).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) + ', ' + p.pos.length + (p.pos.length === 1 ? ' Tür' : ' Türen');
+  $('konflikte').innerHTML = konflikte.map((d, i) => `<div class="pos"><p class="st falsch">Auf beiden Geräten geändert: ${esc(d.name || S[d.id].name || 'Ohne Namen')}</p><p>Dieses Gerät: ${zeit(S[d.id])}<br>Datei: ${zeit(d)}</p><p class="klein">Der andere Stand geht dabei verloren.</p><div class="reihe"><button data-k="${i}" data-w="hier">Stand hier behalten</button><button data-k="${i}" data-w="datei">Stand aus der Datei nehmen</button></div></div>`).join('');
+}
 app.addEventListener('change', async e => {
   if (e.target.dataset.h) {
     const p = P(), id = e.target.dataset.h; p.haendlerIds = (p.haendlerIds || []).filter(x => x !== id); if (e.target.checked) p.haendlerIds.push(id);
     sichern(p); return auffrischen();
   }
-  if (e.target.id !== 'laden' || !e.target.files[0]) return;
-  try {
-    const j = JSON.parse(await e.target.files[0].text()); if (j.aufmass !== 1 || !j.daten) throw 0; let n = 0;
-    for (const [id, d] of Object.entries(j.daten)) {
-      const gut = id === 'einstellungen' ? d.eigene : /^p[a-z0-9]+$/.test(id) && Array.isArray(d.pos) && d.pos.every(x => /^[a-z0-9]+$/.test(x.id));
-      if (gut && d.id === id && !(S[id]?.updated >= d.updated)) { S[id] = d; n++; }
-    }
-    lokal(); zeigen(); melden(n + ' Einträge übernommen.');
-  } catch { melden('Diese Datei ist keine Sicherung der App.'); }
+  if (e.target.id === 'laden' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; oeffnen(f); }
 });
 
 // ---- Messgerät ----
@@ -312,5 +332,12 @@ $('bt').addEventListener('click', async () => {
   catch (e) { if (e.name === 'NotFoundError') return; melden(e.name === 'SecurityError' ? hilfe : 'Verbindung fehlgeschlagen. ' + (e.name === 'Error' ? e.message : 'Ist das Gerät an und in der Nähe?')); }
 });
 zeigen(); konto();
+if (!window.claude) {
+  navigator.storage?.persist?.().catch(() => {});
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) oeffnen(e.dataTransfer.files[0]); });
+  addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
+  addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.htmlFor === 'laden') { e.preventDefault(); $('laden').click(); } });
+}
 if (!window.claude && isSecureContext && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
