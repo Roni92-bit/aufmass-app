@@ -5,7 +5,7 @@ const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR'
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
-const VERSION = 16; // gleich in sw.js
+const VERSION = 17; // gleich in sw.js
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -409,12 +409,39 @@ function messwert(v) {
   if (!L.gueltig(id[0], v)) return melden(`${v} mm passt nicht zu diesem Feld. Steht das Gerät auf Meter?`);
   const el = $(id); el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); weiter(id);
 }
-$('bt').addEventListener('click', async () => {
+const fenster = html => { const d = document.createElement('dialog'); d.innerHTML = html; d.onclose = () => d.remove(); document.body.append(d); d.showModal(); return d; };
+async function messgeraet(alle) {
   const hilfe = 'Hier geht die direkte Verbindung nicht. Maße kannst du eintippen. Arbeitet dein Messgerät als Bluetooth-Tastatur, tippt es den Wert ins markierte Feld.';
   if (!navigator.bluetooth) return melden(hilfe);
-  try { const n = await Geraet.verbinden(messwert, () => { $('bt').textContent = 'Messgerät'; melden('Messgerät getrennt.'); }); $('bt').textContent = 'Verbunden'; melden(n + ' ist verbunden.'); }
-  catch (e) { if (e.name === 'NotFoundError') return; melden(e.name === 'SecurityError' ? hilfe : 'Verbindung fehlgeschlagen. ' + (e.name === 'Error' ? e.message : 'Ist das Gerät an und in der Nähe?')); }
-});
+  let dev;
+  try { dev = await Geraet.auswaehlen(alle); }
+  catch (e) {
+    if (e.name !== 'NotFoundError') return melden(e.name === 'SecurityError' ? hilfe : 'Die Suche hat nicht geklappt. Ist Bluetooth am Handy eingeschaltet?');
+    if (alle) return;
+    const d = fenster('<h2 style="margin-top:0">Messgerät nicht dabei?</h2><p>Die Liste zeigt zuerst nur Geräte, die die App am Namen erkennt. Du kannst auch alle Bluetooth-Geräte in der Nähe anzeigen.</p><div class="reihe"><button class="voll" value="1">Alle Geräte anzeigen</button><button value="">Schließen</button></div>');
+    d.onclick = x => { if (x.target.tagName === 'BUTTON') { const ja = x.target.value; d.close(); if (ja) messgeraet(true); } };
+    return;
+  }
+  melden('Verbinde …');
+  try {
+    const g = await Geraet.verbinden(dev, messwert, () => { $('bt').textContent = 'Messgerät'; melden('Messgerät getrennt.'); });
+    if (g.bekannt) { $('bt').textContent = 'Verbunden'; return melden(g.name + ' ist verbunden.'); }
+    fremdesGeraet(g);
+  } catch { melden('Verbindung fehlgeschlagen. Ist das Gerät an und in der Nähe?'); }
+}
+function fremdesGeraet(g) {
+  $('meldung').hidden = true;
+  const zeilen = [`Gerät: ${g.name}`, `App-Version ${VERSION}`];
+  const d = fenster('<h2 style="margin-top:0">Dieses Gerät kennt die App noch nicht</h2><p>Miss jetzt zwei- bis dreimal und mach dann ein Bildschirmfoto davon. Notiere dazu, was das Gerät angezeigt hat.</p><pre id="funk"></pre><div class="reihe"><button class="voll" id="funktext">Text kopieren</button><button value="zu">Schließen</button></div>');
+  const zeichne = () => { d.querySelector('#funk').textContent = zeilen.join('\n'); };
+  zeichne(); d.onclick = async e => {
+    if (e.target.value === 'zu') d.close();
+    if (e.target.id === 'funktext') { try { await navigator.clipboard.writeText(zeilen.join('\n')); e.target.textContent = 'Kopiert'; } catch { e.target.textContent = 'Ging nicht, bitte Bildschirmfoto'; } }
+  };
+  d.onclose = () => { g.trennen(); d.remove(); };
+  g.erkunden(z => { zeilen.push(z); if (zeilen.length > 60) zeilen.splice(40, 1); zeichne(); }).catch(() => {});
+}
+$('bt').addEventListener('click', () => messgeraet(false));
 zeigen(); konto();
 if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});

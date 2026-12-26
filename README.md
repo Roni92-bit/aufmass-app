@@ -3,7 +3,7 @@
 App für das Aufmaß von Innentüren: Wandöffnung messen, Tür und Zarge auswählen, Großhandel anfragen, Angebot rechnen, Auftragsbestätigung mit dem Aufmaß abgleichen.
 
 - `logik.js`: Türmaße, Verstellbereiche der Hersteller, Preise, Abgleich
-- `geraet.js`: Bluetooth-Entfernungsmesser (Bosch GLM, Leica DISTO), läuft in Chrome auf Android
+- `geraet.js`: Bluetooth-Entfernungsmesser (Bosch GLM, Leica DISTO), läuft in Chrome auf Android. Unbekannte Geräte werden angezeigt mit dem, was sie senden
 - `austausch.js`: Projekte per Datei zwischen Handy und PC übertragen
 - `ab.js`: Auftragsbestätigung (PDF) auslesen und zuordnen, PDF-Leser in `pdf/` ist [pdf.js](https://github.com/mozilla/pdf.js) 4.10.38 (Apache 2.0)
 - `app.js`, `stil.css`, `index.html`: Oberfläche
