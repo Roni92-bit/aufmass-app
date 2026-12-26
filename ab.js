@@ -138,7 +138,7 @@ function zuordnen(eintraege, soll, bekannt = {}) {
   const wahl = Object.fromEntries(soll.map(s => [s.id, {}])), offen = new Set();
   for (const teil of ['tuer', 'zarge']) {
     const pool = eintraege.filter(e => e.art === teil || e.art === 'element').map(e => ({ e, rest: e.menge, hat: [] }));
-    const paare = []; for (const q of pool) for (const s of soll) paare.push({ q, s, p: punkte(q.e, s, s.raum) });
+    const paare = []; for (const q of pool) for (const s of soll) paare.push({ q, s, p: punkte(q.e, s, s.raum) + (teil === 'zarge' && wahl[s.id].tuer ? 2.5 : 0) }); // Zarge zuerst zu Türen, deren Blatt bestätigt ist
     paare.sort((a, b) => b.p - a.p);
     for (const { q, s } of paare) {
       if (wahl[s.id][teil] || (q.hat.length && (q.rest == null || q.rest < s.menge))) continue;

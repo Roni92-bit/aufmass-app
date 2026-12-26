@@ -67,3 +67,5 @@ console.log('ok');
 }
 console.log('drücker ok');
 { const fs = require('fs'), v = f => fs.readFileSync(__dirname + '/../' + f, 'utf8').match(/VERSION = (\d+)/)[1]; A.equal(v('app.js'), v('sw.js'), 'VERSION in app.js und sw.js'); }
+// andere passende Zarge wählen
+{ const v = L.auswerten(P({ herst: 'JELD-WEN', w: [136, 136, 136], sws: 145 })); A.deepEqual([v.zarge.nenn, v.zarge.kuerzen, v.stufe, v.alternativen[0].nenn], [145, 2, 'ok', 125]); }

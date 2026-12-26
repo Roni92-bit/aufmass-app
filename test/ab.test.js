@@ -77,3 +77,7 @@ r = X.auslesen(lang, drei, [], {}, D); A.equal(r.druecker.ab['BB|eins'], undefin
 A.equal(X.merkmale({ nr: 1, zeilen: ['1 Stück Türblatt 860x1985 mm', 'Raum: WC'] }).schloss, undefined);
 A.equal(X.merkmale({ nr: 1, zeilen: ['1 Stück Türblatt 860x1985 mm', 'WC-Schloss 55'] }).schloss, 'WC');
 console.log('drücker ok');
+// Eine Tür fehlt ganz: Die Zarge geht an die Tür mit bestätigtem Blatt, statt zwei Türen falsch zu melden
+{ const R1 = [blatt([...tuer('0020', '86,0', 'R'), '1 1 ST', ...tuer('0030', '86,0', 'L').slice(0, 7), '1 1 ST']), blatt([...zarge('0040', '86,0', '145,0', 'R'), '1 1 ST', ...zarge('0050', '86,0', '145,0', 'L'), '1 1 ST'])];
+  const S3 = [w('wc', { din: 'R', schloss: 'WC' }), w('zwei', { din: 'R', schloss: 'BB' }), w('drei', { ws: 125, schloss: 'BB' })];
+  r = X.auslesen(R1, S3); A.deepEqual(r.ergebnis.wc.fehlt, ['Türblatt', 'Zarge']); A.equal(r.ergebnis.zwei.ab.din, 'R'); A.equal(r.ergebnis.drei.ab.ws, 145); A.equal(r.uebrig.length, 0); }

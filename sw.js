@@ -1,6 +1,6 @@
 // Hält die App ohne Netz bereit. Mit Netz wird immer die neue Fassung geladen.
 // VERSION bei jeder Veröffentlichung hier und in app.js erhöhen: Erst die geänderte sw.js löst auf den Geräten das Update aus.
-const VERSION = 15, LAGER = 'aufmass-' + VERSION;
+const VERSION = 16, LAGER = 'aufmass-' + VERSION;
 const DATEIEN = ['./', 'index.html', 'stil.css', 'logik.js', 'geraet.js', 'austausch.js', 'ab.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(LAGER).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {

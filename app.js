@@ -5,18 +5,28 @@ const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR'
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
-const VERSION = 15; // gleich in sw.js
+const VERSION = 16; // gleich in sw.js
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
 let cfgGeladen = false;
 let S = {}, db = null, basis = null, syncStand = 'lokal';
-try { S = JSON.parse(localStorage.getItem('aufmass1') || '{}'); Object.values(S).forEach(L.umziehen); cfgGeladen = !!S.einstellungen?.updated; } catch {}
+// Holt Projekte, die ein anderer Tab inzwischen gespeichert hat. Ohne das würde ein alter Tab sie beim Speichern überschreiben.
+function einlesen() {
+  let roh; try { roh = localStorage.getItem('aufmass1'); } catch { return false; }
+  if (!roh) return false;
+  let neu = false;
+  try {
+    for (const [id, d] of Object.entries(JSON.parse(roh))) if (d && (!S[id] || (d.updated || 0) > (S[id].updated || 0))) { S[id] = L.umziehen(d); neu = true; }
+  } catch { try { localStorage.setItem('aufmass1-unlesbar', roh); } catch {} } // nicht verlieren, falls der Text beschädigt ist
+  return neu;
+}
+einlesen(); cfgGeladen = !!S.einstellungen?.updated;
 let GERAET = 'g' + Math.random().toString(36).slice(2, 10);
 try { GERAET = localStorage.getItem('aufmassGeraet') || GERAET; localStorage.setItem('aufmassGeraet', GERAET); } catch {}
 const status = t => { $('speicher').textContent = t; };
 let lokalOk = true;
-function lokal() { try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
+function lokal() { einlesen(); try { localStorage.setItem('aufmass1', JSON.stringify(S)); lokalOk = true; } catch { lokalOk = false; } }
 // Die Datenbank nimmt keine Listen in Listen, daher gehen die eigenen Tabellen als Text hinein.
 const hin = d => { const k = JSON.parse(JSON.stringify(d)); if (k.eigene) k.eigene = JSON.stringify(k.eigene); return k; };
 const her = d => { const k = JSON.parse(JSON.stringify(d)); if (typeof k.eigene === 'string') k.eigene = JSON.parse(k.eigene); return L.umziehen(k); };
@@ -96,7 +106,7 @@ function oeffnung(p) {
 function ergebnis(p) {
   const r = werte(p);
   if (r.stufe === 'offen') return `<p class="st offen">Noch offen</p><ul>${r.fehlt.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`;
-  const alt = r.alternativen?.length ? `<p class="klein soft">Ginge auch: ${r.alternativen.map(z => `${z.nenn} mm (${z.von} bis ${z.bis}${z.kuerzen ? `, ${z.kuerzen} mm kürzen` : z.knapp ? `, greift nur ${z.greift} mm` : ''})`).join(', ')}</p>` : '';
+  const alt = r.alternativen?.length ? `<p class="klein soft">Ginge auch, zum Wechseln antippen:</p><div class="reihe" style="margin-bottom:12px">${r.alternativen.map(z => `<button data-zarge="${z.nenn}">${z.nenn} mm (${z.von} bis ${z.bis}${z.kuerzen ? `, ${z.kuerzen} mm kürzen` : z.knapp ? `, greift nur ${z.greift} mm` : ''})</button>`).join('')}</div>` : '';
   return `<p class="st ${r.stufe}">${STUFE[r.stufe]}</p><div class="g2"><div>Türblatt<div class="z">${r.tuer ? r.tuer.br + ' × ' + r.tuer.ho : 'offen'}</div><span class="klein">${FALZ[p.falz]}, ${DIN[p.din]}</span></div><div>Zarge<div class="z">${r.zarge ? r.zarge.nenn : 'offen'}</div><span class="klein">${r.zarge?.von ? `verstellbar ${r.zarge.von} bis ${r.zarge.bis} mm` : r.zarge ? 'selbst festgelegt' : ''}</span></div></div>${alt}<p class="klein">Gerechnet mit Breite ${r.B}, Höhe ${r.H}, Wand ${r.wMin === r.wMax ? r.wMin : r.wMin + ' bis ' + r.wMax} mm.</p>${r.hinweise.length ? `<ul>${r.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}`;
 }
 
@@ -343,6 +353,7 @@ app.addEventListener('click', async e => {
   if (b.dataset.gweg) fragen('Diesen Großhändler löschen?', () => { cfg().haendler = cfg().haendler.filter(h => h.id !== b.dataset.gweg); sichern(cfg()); zeigen(); });
   if (b.dataset.gedit) { const h = cfg().haendler.find(x => x.id === b.dataset.gedit); $('gid').value = h.id; $('gname').value = h.name; $('gmail').value = h.mail; $('gname').focus(); }
   if (b.dataset.hedit) { $('hname').value = b.dataset.hedit; $('htab').value = (cfg().eigene[b.dataset.hedit] || L.HERSTELLER[b.dataset.hedit]).tab.map(z => z.join('  ')).join('\n'); $('hname').focus(); }
+  if (b.dataset.zarge) { const p = P(); posVon(route().pos).sws = +b.dataset.zarge; $('sws').value = b.dataset.zarge; sichern(p); return auffrischen(); }
   if (b.dataset.drkmodell) {
     const p = P(), z = L.drkAbgleich(p).zeilen[b.dataset.drkmodell], k = 'drücker ' + z.modell.toLowerCase(), m = cfg().modelle ||= {};
     m[k] = [...new Set([...(m[k] || []), z.text])]; sichern(cfg());
@@ -409,7 +420,9 @@ if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (/\.pdf$/i.test(f.name)) route().tab === 'ab' && $('abpdf') ? abLaden(f) : melden('Öffne zuerst im Projekt „Bestellung“ und zieh das PDF dann hierher.'); else oeffnen(f); });
-  addEventListener('storage', e => { if (e.key !== 'aufmass1' || !e.newValue) return; try { S = JSON.parse(e.newValue); Object.values(S).forEach(L.umziehen); } catch { return; } if (!app.contains(document.activeElement)) zeigen(); });
+  const nachziehen = () => { if (einlesen() && !app.contains(document.activeElement)) zeigen(); };
+  addEventListener('storage', e => { if (e.key === 'aufmass1') nachziehen(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) nachziehen(); });
   addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && ['laden', 'abpdf'].includes(e.target.htmlFor)) { e.preventDefault(); $(e.target.htmlFor).click(); } });
 }
 if (!window.claude && isSecureContext && 'serviceWorker' in navigator) {

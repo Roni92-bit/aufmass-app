@@ -109,11 +109,13 @@ function auswerten(p, eigene = {}) {
   if (stufe === 'ok' && r.hinweise.length) stufe = 'pruefen';
 
   const zs = zargen(p.herst, p.falz, wMin, wMax, eigene);
-  r.alternativen = zs.slice(1);
-  if (zs[0]) {
-    r.zarge = zs[0];
-    if (zs[0].knapp) schlechter('pruefen');
-    if (zargeHinweis(zs[0])) r.hinweise.push(zargeHinweis(zs[0]));
+  // Der Mensch darf eine andere passende Zarge wählen, sonst gilt der Vorschlag.
+  const z = zs.find(x => x.nenn === p.sws) || zs[0];
+  r.alternativen = zs.filter(x => x !== z);
+  if (z) {
+    r.zarge = z;
+    if (z.knapp) schlechter('pruefen');
+    if (zargeHinweis(z)) r.hinweise.push(zargeHinweis(z));
   } else {
     schlechter('sonder');
     const h = eigene[p.herst] || HERSTELLER[p.herst];
