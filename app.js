@@ -5,7 +5,7 @@ const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR'
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
-const VERSION = 18; // gleich in sw.js
+const VERSION = 19; // gleich in sw.js
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -299,7 +299,7 @@ function weiter(id) { let n = FOLGE[FOLGE.indexOf(id) + 1]; if (n === 'boden' &&
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && FOLGE.includes(e.target.id)) { e.preventDefault(); if (!falsch(e.target)) weiter(e.target.id); } });
 
 // ---- Aktionen ----
-function melden(t) { const m = $('meldung'); m.textContent = t; m.hidden = false; clearTimeout(melden.t); melden.t = setTimeout(() => { m.hidden = true; }, 6000); }
+function melden(t, ms = 6000) { const m = $('meldung'); m.textContent = t; m.hidden = false; clearTimeout(melden.t); melden.t = setTimeout(() => { m.hidden = true; }, ms); }
 function fragen(text, ja) {
   const d = document.createElement('dialog'); d.innerHTML = '<p></p><div class="reihe"><button class="voll" value="1">Löschen</button><button value="">Behalten</button></div>';
   d.querySelector('p').textContent = text; d.onclick = e => { if (e.target.tagName === 'BUTTON') { const j = e.target.value; d.close(); if (j) ja(); } }; d.onclose = () => d.remove(); document.body.append(d); d.showModal();
@@ -413,15 +413,17 @@ function messwert(v) {
   const el = $(id); el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); weiter(id);
 }
 const fenster = html => { const d = document.createElement('dialog'); d.innerHTML = html; d.onclose = () => d.remove(); document.body.append(d); d.showModal(); return d; };
-function geraetStand(stand, name) {
+const NEUSTART = 'Schalte das Messgerät aus und wieder ein und prüfe, ob auf seinem Display das Bluetooth-Zeichen zu sehen ist. Fehlt es, drücke dort zweimal die Bluetooth-Taste. Schließe andere Apps, die damit verbunden sind.';
+function geraetStand(stand, name, stumm) {
+  if (stand === 'schwierig') return melden('Das Messgerät antwortet nicht. ' + NEUSTART, 15000);
   const vorher = $('bt').dataset.stand; $('bt').dataset.stand = stand;
   $('bt').textContent = { verbindet: 'Verbinde …', verbunden: 'Verbunden', aus: 'Messgerät' }[stand];
-  if (stand === 'verbunden') melden(name + ' ist verbunden.');
+  if (stand === 'verbunden') stumm ? melden(name + ' ist verbunden, sendet aber noch nichts. Miss einmal. Kommt kein Wert an, gilt: ' + NEUSTART, 15000) : melden(name + ' ist verbunden.');
   if (stand === 'verbindet' && vorher === 'verbunden') melden('Verbindung verloren. Schalte das Messgerät ein, die App verbindet sich von selbst neu.');
 }
 function geraetMenue() {
   const an = $('bt').dataset.stand === 'verbunden', name = esc(Geraet.bekannt());
-  const d = fenster(`<h2 style="margin-top:0">${name}</h2><p>${an ? 'Das Messgerät ist verbunden.' : 'Die App sucht das Messgerät. Manche Geräte schalten sich nach etwa fünf Minuten ohne Messung ab. Schalte es dann wieder ein. Klappt es nicht, schalte es aus und wieder ein und schließe andere Apps, die damit verbunden sind.'}</p><div class="reihe"><button class="voll" value="">${an ? 'Schließen' : 'Weiter suchen'}</button><button value="neu">Anderes Gerät</button><button value="aus">${an ? 'Trennen' : 'Suche beenden'}</button></div>`);
+  const d = fenster(`<h2 style="margin-top:0">${name}</h2><p>${an ? 'Das Messgerät ist verbunden.' : 'Die App sucht das Messgerät. Manche Geräte schalten sich nach etwa fünf Minuten ohne Messung ab. Klappt es nicht: ' + NEUSTART}</p><div class="reihe"><button class="voll" value="">${an ? 'Schließen' : 'Weiter suchen'}</button><button value="neu">Anderes Gerät</button><button value="aus">${an ? 'Trennen' : 'Suche beenden'}</button></div>`);
   d.onclick = e => { if (e.target.tagName !== 'BUTTON') return; const w = e.target.value; d.close(); if (w) Geraet.trennen(); if (w === 'neu') messgeraet(false); };
 }
 async function messgeraet(alle) {
@@ -438,7 +440,7 @@ async function messgeraet(alle) {
   }
   melden('Verbinde …');
   try { const g = await Geraet.verbinden(dev, { wert: messwert, stand: geraetStand }); if (g.bekannt === false) fremdesGeraet(g); }
-  catch { melden('Verbindung fehlgeschlagen. Schalte das Messgerät aus und wieder ein und schließe andere Apps, die damit verbunden sind.'); }
+  catch { melden('Verbindung fehlgeschlagen. ' + NEUSTART, 15000); }
 }
 function fremdesGeraet(g) {
   $('meldung').hidden = true;
