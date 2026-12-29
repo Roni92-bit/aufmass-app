@@ -5,7 +5,7 @@ const euro = v => v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR'
 const datum = t => new Date(t).toLocaleDateString('de-DE');
 const neuId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const DIN = { L: 'DIN links', R: 'DIN rechts' }, FALZ = { G: 'gefälzt', S: 'stumpf' }, BAND = L.BAENDER, SCHLOSS = L.SCHLOESSER;
-const VERSION = 17; // gleich in sw.js
+const VERSION = 18; // gleich in sw.js
 const STUFE = { ok: 'Passt', pruefen: 'Bitte prüfen', sonder: 'Kein Normmaß', offen: 'Unvollständig' };
 
 // ---- Speicher: sofort auf dem Gerät, danach im Konto ----
@@ -119,7 +119,7 @@ const ANSICHT = {
   start() {
     const l = projekte();
     return `<h1>Projekte</h1>${l.length ? `<div class="liste">${l.map(p => { const f = p.pos.filter(x => werte(x).bestellbar).length; return `<a href="#${p.id}-auf"><b>${esc(p.name || 'Ohne Namen')}</b><span class="st">${f} von ${p.pos.length} Türen fertig</span><span class="soft">${esc(p.kunde)}</span><span class="soft klein">${datum(p.updated)}</span></a>`; }).join('')}</div>` : `<div class="leer"><h2 style="margin-top:0">Noch kein Projekt</h2><p>Lege für jede Baustelle ein Projekt an und nimm darin die Türen Raum für Raum auf. Mit dem Beispiel siehst du den ganzen Ablauf sofort.</p></div>`}
-    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>${window.claude ? '' : `<h2>Handy und PC</h2><p>Sende deine Projekte als Datei, zum Beispiel per E-Mail an dich selbst, und öffne die Datei auf dem anderen Gerät in dieser App.</p><div class="reihe"><button data-a="senden">${teilbar() ? 'Projekte senden' : 'Projekte als Datei speichern'}</button><label class="knopf" for="laden" tabindex="0">Datei öffnen</label><input type="file" id="laden" accept=".txt,.json,text/plain,application/json" hidden></div><div id="bericht" aria-live="polite"></div>`}<p class="klein soft" id="version" style="margin-top:32px">Version ${VERSION}</p>`;
+    <div class="reihe" style="margin-top:20px"><button class="voll" data-a="projekt">Neues Projekt</button><button data-a="beispiel">Beispiel laden</button><a class="knopf" href="#hersteller">Großhändler, Türhersteller, Firma</a></div>${window.claude ? '' : `<h2>Handy und PC</h2><p>Sende deine Projekte als Datei, zum Beispiel per E-Mail an dich selbst, und öffne die Datei auf dem anderen Gerät in dieser App.</p><div class="reihe"><button data-a="senden">${teilbar() ? 'Projekte senden' : 'Projekte als Datei speichern'}</button><label class="knopf" for="laden" tabindex="0">Datei öffnen</label><input type="file" id="laden" accept=".txt,.json,text/plain,application/json" hidden></div><div id="bericht" aria-live="polite"></div>`}<p class="klein soft" id="version" style="margin-top:32px">Version ${VERSION}</p>${window.claude || !Geraet.protokoll() ? '' : '<p><button data-a="funk">Messgerät-Protokoll kopieren</button></p>'}`;
   },
   auf(p) {
     return kopf(p, 'auf') + `<div class="g2">${feld('pname', 'Projekt', 'name', p.name)}${feld('pkunde', 'Kunde', 'kunde', p.kunde)}</div><div style="margin-top:12px">${feld('padr', 'Adresse', 'adresse', p.adresse)}</div>
@@ -293,9 +293,8 @@ app.addEventListener('input', e => {
 app.addEventListener('focusout', e => { const el = e.target; if (!el.dataset?.t) return;
   if (falsch(el)) el.setAttribute('aria-invalid', 'true'); else if (el.dataset.t === 'mm' && el.value.trim()) el.value = lesen(el); });
 const FOLGE = ['b0', 'b1', 'b2', 'h0', 'h1', 'boden', 'w0', 'w1', 'w2'];
-let ziel = 'b0';
 function aktiv() { app.querySelectorAll('.oeff g').forEach(g => g.classList.toggle('an', g.dataset.ziel === document.activeElement?.id)); }
-app.addEventListener('focusin', e => { if (FOLGE.includes(e.target.id)) { ziel = e.target.id; e.target.select(); } if (route().tab === 'tuer') aktiv(); });
+app.addEventListener('focusin', e => { if (FOLGE.includes(e.target.id)) e.target.select(); if (route().tab === 'tuer') aktiv(); });
 function weiter(id) { let n = FOLGE[FOLGE.indexOf(id) + 1]; if (n === 'boden' && $('bodenfeld').hidden) n = 'w0'; if (n) $(n).focus(); else $(id).blur(); }
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && FOLGE.includes(e.target.id)) { e.preventDefault(); if (!falsch(e.target)) weiter(e.target.id); } });
 
@@ -317,6 +316,7 @@ const AKTION = {
   tuer() { const p = P(), x = neuPos(p.pos.at(-1)); x.schloss = schlossVor(p.pos); p.pos.push(x); sichern(p); location.hash = `${p.id}-tuer-${x.id}`; },
   tuerweg() { fragen('Diese Tür mit allen Maßen löschen?', () => { const p = P(); p.pos = p.pos.filter(x => x.id !== route().pos); sichern(p); location.hash = p.id + '-auf'; }); },
   projektweg() { fragen('Dieses Projekt mit allen Türen löschen?', () => { const p = P(); p.del = true; sichern(p); location.hash = 'start'; }); },
+  async funk() { const t = `Version ${VERSION}, ${navigator.userAgent}\n${Geraet.protokoll()}`; try { await navigator.clipboard.writeText(t); melden('Protokoll kopiert.'); } catch { melden('Kopieren ging nicht.'); } },
   drkmehr() { const p = P(); p.drkMehr = L.drkAbgleich(p).mehr; sichern(p); auffrischen(); },
   frei() { const p = P(); if (!L.freigabeMoeglich(p, cfg().eigene)) return; p.frei = { am: Date.now(), sig: L.signatur(p, cfg().eigene) }; sichern(p); auffrischen(); },
   async senden() {
@@ -404,12 +404,26 @@ app.addEventListener('change', async e => {
 // ---- Messgerät ----
 function messwert(v) {
   if (route().tab !== 'tuer') return melden(`Gemessen: ${v} mm. Öffne eine Tür, um den Wert zu übernehmen.`);
-  let id = FOLGE.includes(document.activeElement?.id) ? document.activeElement.id : ziel;
+  // Ohne angetipptes Feld gilt das erste leere, damit kein fertiges Maß überschrieben wird.
+  let id = FOLGE.includes(document.activeElement?.id) ? document.activeElement.id : FOLGE.find(k => k !== 'boden' && $(k).value === '');
+  if (!id) return melden(`Gemessen: ${v} mm. Alle Maße sind schon eingetragen. Tippe ein Feld an, um es neu zu messen.`);
   if (id === 'boden') id = 'w0';
   if (!L.gueltig(id[0], v)) return melden(`${v} mm passt nicht zu diesem Feld. Steht das Gerät auf Meter?`);
+  Geraet.notiere(`${v} mm in Feld ${id}`);
   const el = $(id); el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); weiter(id);
 }
 const fenster = html => { const d = document.createElement('dialog'); d.innerHTML = html; d.onclose = () => d.remove(); document.body.append(d); d.showModal(); return d; };
+function geraetStand(stand, name) {
+  const vorher = $('bt').dataset.stand; $('bt').dataset.stand = stand;
+  $('bt').textContent = { verbindet: 'Verbinde …', verbunden: 'Verbunden', aus: 'Messgerät' }[stand];
+  if (stand === 'verbunden') melden(name + ' ist verbunden.');
+  if (stand === 'verbindet' && vorher === 'verbunden') melden('Verbindung verloren. Schalte das Messgerät ein, die App verbindet sich von selbst neu.');
+}
+function geraetMenue() {
+  const an = $('bt').dataset.stand === 'verbunden', name = esc(Geraet.bekannt());
+  const d = fenster(`<h2 style="margin-top:0">${name}</h2><p>${an ? 'Das Messgerät ist verbunden.' : 'Die App sucht das Messgerät. Manche Geräte schalten sich nach etwa fünf Minuten ohne Messung ab. Schalte es dann wieder ein. Klappt es nicht, schalte es aus und wieder ein und schließe andere Apps, die damit verbunden sind.'}</p><div class="reihe"><button class="voll" value="">${an ? 'Schließen' : 'Weiter suchen'}</button><button value="neu">Anderes Gerät</button><button value="aus">${an ? 'Trennen' : 'Suche beenden'}</button></div>`);
+  d.onclick = e => { if (e.target.tagName !== 'BUTTON') return; const w = e.target.value; d.close(); if (w) Geraet.trennen(); if (w === 'neu') messgeraet(false); };
+}
 async function messgeraet(alle) {
   const hilfe = 'Hier geht die direkte Verbindung nicht. Maße kannst du eintippen. Arbeitet dein Messgerät als Bluetooth-Tastatur, tippt es den Wert ins markierte Feld.';
   if (!navigator.bluetooth) return melden(hilfe);
@@ -423,11 +437,8 @@ async function messgeraet(alle) {
     return;
   }
   melden('Verbinde …');
-  try {
-    const g = await Geraet.verbinden(dev, messwert, () => { $('bt').textContent = 'Messgerät'; melden('Messgerät getrennt.'); });
-    if (g.bekannt) { $('bt').textContent = 'Verbunden'; return melden(g.name + ' ist verbunden.'); }
-    fremdesGeraet(g);
-  } catch { melden('Verbindung fehlgeschlagen. Ist das Gerät an und in der Nähe?'); }
+  try { const g = await Geraet.verbinden(dev, { wert: messwert, stand: geraetStand }); if (g.bekannt === false) fremdesGeraet(g); }
+  catch { melden('Verbindung fehlgeschlagen. Schalte das Messgerät aus und wieder ein und schließe andere Apps, die damit verbunden sind.'); }
 }
 function fremdesGeraet(g) {
   $('meldung').hidden = true;
@@ -441,7 +452,7 @@ function fremdesGeraet(g) {
   d.onclose = () => { g.trennen(); d.remove(); };
   g.erkunden(z => { zeilen.push(z); if (zeilen.length > 60) zeilen.splice(40, 1); zeichne(); }).catch(() => {});
 }
-$('bt').addEventListener('click', () => messgeraet(false));
+$('bt').addEventListener('click', () => Geraet.bekannt() ? geraetMenue() : messgeraet(false));
 zeigen(); konto();
 if (!window.claude) {
   navigator.storage?.persist?.().catch(() => {});
@@ -455,7 +466,7 @@ if (!window.claude) {
 if (!window.claude && isSecureContext && 'serviceWorker' in navigator) {
   const sw = navigator.serviceWorker; let neu = false, vorher = !!sw.controller;
   // Nicht mitten in einer Eingabe oder mit verbundenem Messgerät neu laden, dann beim nächsten Wechsel.
-  const neuLaden = () => { if (neu && $('bt').textContent !== 'Verbunden' && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && !document.querySelector('dialog[open]')) { neu = false; location.reload(); } };
+  const neuLaden = () => { if (neu && !Geraet.bekannt() && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement?.tagName) && !document.querySelector('dialog[open]')) { neu = false; location.reload(); } };
   sw.addEventListener('controllerchange', () => { neu = vorher; vorher = true; neuLaden(); });
   sw.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); neuLaden(); })).catch(() => {});
   addEventListener('hashchange', neuLaden);

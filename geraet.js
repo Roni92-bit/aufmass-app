@@ -2,38 +2,101 @@
 // Leica: Messwert als float32 in Metern (seichter/d2relay). Bosch GLM: Paket C0 55 10 06 (ketan, GLM 50 C).
 {
 const LEICA = '3ab10100-f831-4395-b29d-570977d5bf94', LEICA_WERT = '3ab10101-f831-4395-b29d-570977d5bf94';
-const BOSCH = '02a6c0d0-0451-4000-b000-fb3210111989', BOSCH_WERT = '02a6c0d1-0451-4000-b000-fb3210111989';
+const BOSCH_NEU = '0000fde8-0000-1000-8000-00805f9b34fb', BOSCH = '02a6c0d0-0451-4000-b000-fb3210111989', BOSCH_WERT = '02a6c0d1-0451-4000-b000-fb3210111989';
 function leica(d) { return d.byteLength >= 4 ? Math.round(d.getFloat32(0, true) * 1000) : null; }
+// Aufbau nach emlama/glm-mcp und xg590/Bosch-GLM-50-27-CG: C0 55 10, Art, Merker, Zähler (2 Byte), drei float32 in Metern, Prüfsumme.
 function bosch(d) {
   if (d.byteLength < 11 || d.getUint8(0) !== 0xc0 || d.getUint8(1) !== 0x55 || d.getUint8(2) !== 0x10 || d.getUint8(3) !== 0x06) return null;
   return Math.round(d.getFloat32(7, true) * 1000);
+}
+// Das Gerät schickt eine Messung manchmal mehrfach. Liefert true, wenn das Paket schon da war.
+// Der Zähler steigt mit jeder Messung. Bleibt er trotz anderem Maß stehen, taugt er bei diesem Gerät nicht, dann zählt nur die Zeit.
+function doppeltFilter() {
+  let alt = null, zaehlt = true;
+  return (mm, nr, zeit) => {
+    const v = alt, gleich = v && v.mm === mm;
+    if (v && nr && v.nr === nr && !gleich) zaehlt = false;
+    if (gleich && (zeit - v.zeit < 1000 || (zaehlt && nr && v.nr === nr))) return true;
+    alt = { mm, nr, zeit }; return false;
+  };
 }
 // Web Bluetooth zeigt nur Dienste, die vorher genannt wurden. Diese kommen in Messgeräten und Funkmodulen häufig vor.
 const kurz = n => `0000${n}-0000-1000-8000-00805f9b34fb`;
 const HAEUFIG = ['180a', '180f', 'ffe0', 'ffe5', 'fff0', 'ffb0', 'ff00', 'ff10', 'ffd0', 'ffc0', 'fee0', 'fee7', 'fe59', 'ae00', 'ae30', 'abf0', 'cbbb'].map(kurz)
   .concat('6e400001-b5a3-f393-e0a9-e50e24dcca9e', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0003cdd0-0000-1000-8000-00805f9b0131', '569a1101-b87f-490c-92cb-11ba5ea5167c', '0783b03e-8535-b5a0-7140-a304d2495cb7', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', 'f000ffc0-0451-4000-b000-000000000000');
-const NAMEN = ['DISTO', 'Bosch GLM', 'WDM', 'Würth', 'WÜRTH', 'Wuerth', 'WUERTH', 'Wurth', 'WURTH'];
+const NAMEN = ['DISTO', 'Bosch', 'BOSCH', 'GLM', 'WDM', 'Würth', 'WÜRTH', 'Wuerth', 'WUERTH', 'Wurth', 'WURTH'];
 const zeige = u => /^0000....-0000-1000-8000-00805f9b34fb$/.test(u) ? u.slice(4, 8) : u;
 const hex = d => Array.from(new Uint8Array(d.buffer, d.byteOffset, d.byteLength), x => x.toString(16).padStart(2, '0')).join(' ');
 
 async function auswaehlen(alle) {
-  const optionalServices = [LEICA, BOSCH, ...HAEUFIG];
+  const optionalServices = [LEICA, BOSCH, BOSCH_NEU, ...HAEUFIG];
   return navigator.bluetooth.requestDevice(alle ? { acceptAllDevices: true, optionalServices } : { filters: [{ services: [LEICA] }, { services: [BOSCH] }, ...NAMEN.map(namePrefix => ({ namePrefix }))], optionalServices });
 }
-// Liefert { name, bekannt }. Bei einem fremden Gerät zusätzlich erkunden() und trennen().
-async function verbinden(dev, aufWert, aufTrennung) {
-  const gatt = await dev.gatt.connect(), name = dev.name || 'ohne Namen';
-  let dienste = []; try { dienste = await gatt.getPrimaryServices(); } catch (e) { if (e.name !== 'NotFoundError') { gatt.disconnect(); throw e; } }
-  const s = dienste.find(x => x.uuid === LEICA || x.uuid === BOSCH);
-  if (!s) return { name, bekannt: false, trennen: () => gatt.disconnect(), erkunden: aufZeile => erkunden(dienste, aufZeile) };
-  const lesen = s.uuid === LEICA ? leica : bosch;
-  const c = await s.getCharacteristic(s.uuid === LEICA ? LEICA_WERT : BOSCH_WERT);
-  c.addEventListener('characteristicvaluechanged', e => { const v = lesen(e.target.value); if (v > 0) aufWert(v); });
-  await c.startNotifications();
-  if (s.uuid === BOSCH) await c.writeValueWithResponse(new Uint8Array([0xc0, 0x55, 0x02, 0x01, 0x00, 0x1a]));
-  dev.addEventListener('gattserverdisconnected', aufTrennung, { once: true });
-  return { name, bekannt: true };
+// ---- Protokoll zur Fehlersuche, bleibt auf dem Gerät ----
+let zeilen = []; try { zeilen = JSON.parse(localStorage.getItem('aufmassFunk')) || []; } catch {}
+function notiere(t) {
+  zeilen.push(new Date().toLocaleString('de-DE') + ' ' + t); if (zeilen.length > 200) zeilen.splice(0, zeilen.length - 200);
+  try { localStorage.setItem('aufmassFunk', JSON.stringify(zeilen)); } catch {}
 }
+
+// ---- Verbindung ----
+const warte = ms => new Promise(r => setTimeout(r, ms));
+const frist = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('keine Antwort')), ms); })]).finally(() => clearTimeout(t)); };
+let dev = null, lauf = 0, hoert = null, sucht = false, melde = {}, schonDa = doppeltFilter();
+const ueberwacht = new WeakSet();
+
+// Eine Verbindung aufbauen. Scheitert ein Schritt, wird ganz getrennt: Ein halb verbundenes Gerät ist sonst für jeden weiteren Versuch besetzt.
+async function oeffnen(d) {
+  hoert?.abort(); const ab = hoert = new AbortController();
+  try {
+    const gatt = await frist(d.gatt.connect(), 25000);
+    let dienste = []; try { dienste = await frist(gatt.getPrimaryServices(), 15000); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    const s = dienste.find(x => [LEICA, BOSCH, BOSCH_NEU].includes(x.uuid));
+    if (!s) return { bekannt: false, dienste };
+    const istLeica = s.uuid === LEICA, c = await frist(s.getCharacteristic(istLeica ? LEICA_WERT : BOSCH_WERT), 10000);
+    c.addEventListener('characteristicvaluechanged', e => {
+      const p = e.target.value, v = istLeica ? leica(p) : bosch(p);
+      if (p.byteLength > 4 || istLeica) notiere('< ' + hex(p));
+      if (!(v > 0)) return;
+      if (schonDa(v, istLeica ? 0 : p.getUint16(5, true), Date.now())) return notiere(`${v} mm doppelt gesendet, nicht eingetragen`);
+      melde.wert(v);
+    }, { signal: ab.signal });
+    await frist(c.startNotifications(), 10000);
+    if (!istLeica) await frist(c.writeValueWithResponse(new Uint8Array([0xc0, 0x55, 0x02, 0x01, 0x00, 0x1a])), 10000);
+    return { bekannt: true };
+  } catch (e) { ab.abort(); if (hoert === ab) try { d.gatt.disconnect(); } catch {} notiere(`Fehler: ${e.name} ${e.message}`); throw e; }
+}
+// Neues Gerät verbinden. an: { wert(mm), stand('verbindet' | 'verbunden' | 'aus', name) }
+async function verbinden(d, an) {
+  trennen(); dev = d; melde = an; schonDa = doppeltFilter(); const n = lauf, name = d.name || 'ohne Namen';
+  if (!ueberwacht.has(d)) { ueberwacht.add(d); d.addEventListener('gattserverdisconnected', () => { if (d === dev && !sucht) { notiere('Verbindung abgerissen'); suchen(); } }); }
+  sucht = true; melde.stand('verbindet', name); notiere('Verbinde ' + name);
+  try {
+    for (let i = 0; ; i++) {
+      try {
+        const g = await oeffnen(d); if (n !== lauf) return { name, abgebrochen: true };
+        if (!g.bekannt) { dev = null; melde.stand('aus', name); return { name, bekannt: false, trennen: () => d.gatt.disconnect(), erkunden: z => erkunden(g.dienste, z) }; }
+        notiere('Verbunden'); melde.stand('verbunden', name); return { name, bekannt: true };
+      } catch (e) { if (n !== lauf) return { name, abgebrochen: true }; if (i === 2) { dev = null; melde.stand('aus', name); throw e; } await warte(800); }
+    }
+  } finally { if (n === lauf) sucht = false; }
+}
+// Bekanntes Gerät ohne neue Auswahl wiederfinden, zum Beispiel nachdem es sich selbst abgeschaltet hat.
+async function suchen() {
+  if (!dev || sucht) return;
+  const d = dev, n = lauf, ende = Date.now() + 10 * 60000; sucht = true; melde.stand('verbindet', d.name);
+  for (let i = 0; Date.now() < ende; i++) {
+    await warte(Math.min(500 + 1000 * i, 4000)); if (n !== lauf) return;
+    try { await oeffnen(d); if (n !== lauf) { if (d !== dev) d.gatt.disconnect(); return; } sucht = false; notiere('Wieder verbunden'); return melde.stand('verbunden', d.name); } catch { if (n !== lauf) return; }
+  }
+  sucht = false; notiere('Suche beendet'); melde.stand('aus', d.name);
+}
+function trennen() {
+  const d = dev; lauf++; sucht = false; dev = null; hoert?.abort();
+  if (d) { notiere('Getrennt'); try { d.gatt.disconnect(); } catch {} melde.stand('aus', d.name); }
+}
+// Beim Zurückkehren in die App: Der Browser meldet einen Abriss im Hintergrund nicht immer.
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden && dev && !dev.gatt.connected) suchen(); });
 // Listet auf, was ein fremdes Gerät anbietet und sendet. Schreibt nichts ans Gerät und liest keine Seriennummer.
 async function erkunden(dienste, aufZeile) {
   if (!dienste.length) return aufZeile('Keine bekannten Dienste gefunden.');
@@ -55,5 +118,6 @@ async function erkunden(dienste, aufZeile) {
     }
   }
 }
-window.Geraet = { auswaehlen, verbinden, leica, bosch };
+const api = { auswaehlen, verbinden, suchen, trennen, notiere, protokoll: () => zeilen.join('\n'), bekannt: () => dev?.name || '', leica, bosch, doppeltFilter };
+if (typeof module !== 'undefined') module.exports = api; else window.Geraet = api;
 }

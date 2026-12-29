@@ -13,4 +13,4 @@ Projekte werden nur auf dem jeweiligen Gerät gespeichert, nicht in diesem Repos
 
 Vor jeder Veröffentlichung `VERSION` in `app.js` und `sw.js` um eins erhöhen, sonst bekommen offene Geräte die neue Fassung nicht sofort.
 
-Tests: `node test/logik.test.js && node test/austausch.test.js && node test/ab.test.js`
+Tests: `node test/logik.test.js && node test/austausch.test.js && node test/ab.test.js && node test/geraet.test.js`
